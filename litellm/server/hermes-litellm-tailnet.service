@@ -1,0 +1,6 @@
+[Unit]
+Description=Forward the tailnet listener to the loopback LiteLLM router
+Requires=hermes-litellm.service
+After=hermes-litellm.service
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd 127.0.0.1:4820

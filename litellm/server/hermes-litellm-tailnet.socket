@@ -1,0 +1,7 @@
+[Unit]
+Description=Tailnet-only listener for the LiteLLM router (relay mode)
+[Socket]
+ListenStream=100.79.225.119:4820
+FreeBind=true
+[Install]
+WantedBy=sockets.target

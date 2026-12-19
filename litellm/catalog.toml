@@ -1,0 +1,478 @@
+# Provider catalog for the Hermes model router. channels.py turns this file into the LiteLLM config.
+#
+# One [providers.<key>] table per channel:
+#   region    global = OpenAI/Anthropic (home and relay modes only)
+#             cn     = reachable from mainland China
+#             intl   = Chinese/open models served from outside China (not used in china mode)
+#             local  = runs on this machine or the LAN
+#   litellm   LiteLLM provider prefix; routing, retries and fallbacks are all LiteLLM's own
+#   key_env / base_env   variable names in .env (base_env overrides api_base, e.g. for an international account)
+#   models    fast / mid / strong are required; vision, stt, tts are optional roles
+#   text_only model ids that cannot take images (auto then routes image turns to another tier)
+#   tiers     which model class and extra request params each complexity tier uses
+#   docs / key_page / pricing / checked   where the ids came from, where a key is bought, and when it was read
+#
+# Model ids and URLs below were read from each provider's official docs on the `checked` date.
+# They go stale within months: re-read `docs` before changing an id, never guess one.
+
+[router]
+conversation_header = "X-Session-Id"
+return_raw_model_name = true
+keyword_tier_rules = [
+  { keywords = ["quick question"], tier = "SIMPLE" },
+  { keywords = ["think hard", "agent team"], tier = "COMPLEX" },
+  { keywords = ["ultrathink", "think harder", "max mode"], tier = "REASONING" },
+]
+
+[router_settings]
+num_retries = 1
+
+[litellm_settings]
+drop_params = true
+
+[general_settings]
+master_key = "os.environ/LITELLM_MASTER_KEY"
+
+# home and relay modes: `auto` is OpenAI-first, `auto-claude` is Claude-first, each falls back to the other.
+[[home_routers]]
+name = "auto"
+provider = "openai"
+fallbacks = ["anthropic"]
+
+[[home_routers]]
+name = "auto-claude"
+provider = "anthropic"
+fallbacks = ["openai"]
+
+# relay mode: OpenAI/Anthropic names are forwarded to the San Francisco router over Tailscale.
+[relay]
+api_base = "http://100.79.225.119:4820"
+base_env = "RELAY_API_BASE"
+key_env = "RELAY_API_KEY"
+
+# ------------------------------------------------------------------ OpenAI / Anthropic
+
+[providers.anthropic]
+label = "Anthropic"
+region = "global"
+litellm = "anthropic"
+key_env = "ANTHROPIC_API_KEY"
+key_page = "https://console.anthropic.com/settings/keys"
+default = "mid"
+[providers.anthropic.models]
+fast = "claude-haiku-5-5"
+mid = "claude-sonnet-5-5"
+strong = "claude-opus-5-5"
+[providers.anthropic.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+[providers.openai]
+label = "OpenAI"
+region = "global"
+litellm = "openai"
+key_env = "OPENAI_API_KEY"
+key_page = "https://platform.openai.com/api-keys"
+default = "mid"
+extra = [{ id = "tts-1", mode = "audio_speech" }]
+[providers.openai.models]
+fast = "gpt-6-luna"
+mid = "gpt-6.2-sol"
+strong = "gpt-6.2-astra"
+vision = "gpt-6.2-sol"
+tts = "gpt-4o-mini-tts"
+stt = "whisper-1"
+[providers.openai.tiers]
+SIMPLE = { model = "mid", reasoning_effort = "low" }
+MEDIUM = { model = "mid", reasoning_effort = "medium" }
+COMPLEX = { model = "strong", reasoning_effort = "medium" }
+REASONING = { model = "strong", reasoning_effort = "high" }
+
+# ------------------------------------------------------------------ Chinese providers, pay as you go
+
+[providers.deepseek]
+label = "DeepSeek"
+label_zh = "DeepSeek（深度求索）"
+region = "cn"
+litellm = "deepseek"
+key_env = "DEEPSEEK_API_KEY"
+api_base = "https://api.deepseek.com"
+docs = "https://api-docs.deepseek.com/zh-cn/quick_start/pricing"
+key_page = "https://platform.deepseek.com/api_keys"
+pricing = "CNY per 1M tokens, peak hours (half price off-peak): deepseek-flash in 2 / out 8; deepseek-v4-pro in 9 / out 27"
+checked = 2026-12-18
+default = "mid"
+text_only = ["deepseek-v4-pro"]
+[providers.deepseek.models]
+fast = "deepseek-flash"
+mid = "deepseek-flash"
+strong = "deepseek-v4-pro"
+vision = "deepseek-flash"
+[providers.deepseek.tiers]
+SIMPLE = { model = "fast", reasoning_effort = "none" }
+MEDIUM = { model = "mid", reasoning_effort = "high" }
+COMPLEX = { model = "strong", reasoning_effort = "high" }
+REASONING = { model = "strong", reasoning_effort = "max" }
+
+[providers.kimi]
+label = "Moonshot Kimi (open platform)"
+label_zh = "Kimi 开放平台（月之暗面）"
+region = "cn"
+litellm = "moonshot"
+key_env = "MOONSHOT_API_KEY"
+base_env = "MOONSHOT_API_BASE"
+api_base = "https://api.moonshot.cn/v1"
+api_base_intl = "https://api.moonshot.ai/v1"
+docs = "https://platform.kimi.com/docs/models.md"
+key_page = "https://platform.kimi.com/console/api-keys"
+pricing = "CNY per 1M tokens: kimi-k3.1-pro in 13 / out 68 (no cheap tier is sold any more)"
+checked = 2026-12-18
+default = "mid"
+notes = "Images must be sent as base64, public image URLs are rejected. Thinking cannot be turned off."
+[providers.kimi.models]
+fast = "kimi-k3.1-pro"
+mid = "kimi-k3.1-pro"
+strong = "kimi-k3.1-pro"
+vision = "kimi-k3.1-pro"
+[providers.kimi.tiers]
+SIMPLE = { model = "fast", reasoning_effort = "low" }
+MEDIUM = { model = "mid", reasoning_effort = "low" }
+COMPLEX = { model = "strong", reasoning_effort = "high" }
+REASONING = { model = "strong", reasoning_effort = "max" }
+
+[providers.minimax]
+label = "MiniMax (pay as you go)"
+label_zh = "MiniMax 开放平台（按量付费）"
+region = "cn"
+litellm = "minimax"
+audio_strip = "/v1"
+key_env = "MINIMAX_API_KEY"
+base_env = "MINIMAX_API_BASE"
+api_base = "https://api.minimax.cn/v1"
+api_base_intl = "https://api.minimax.io/v1"
+docs = "https://platform.minimaxi.com/docs/guides/text-models-matrix.md"
+key_page = "https://platform.minimax.cn/user-center/basic-information/interface-key"
+pricing = "CNY per 1M tokens: MiniMax-M3.1-Flash in 1 / out 4; MiniMax-M4 in 5 / out 20; speech-2.6-hd about 3.5 per 10k characters"
+checked = 2026-12-18
+default = "mid"
+[providers.minimax.models]
+fast = "MiniMax-M3.1-Flash"
+mid = "MiniMax-M4"
+strong = "MiniMax-M4"
+vision = "MiniMax-M3.1-Flash"
+tts = "speech-2.6-hd"
+[providers.minimax.tiers]
+SIMPLE = { model = "fast", reasoning_effort = "low" }
+MEDIUM = { model = "mid", reasoning_effort = "low" }
+COMPLEX = { model = "strong", reasoning_effort = "high" }
+REASONING = { model = "strong", reasoning_effort = "max" }
+
+[providers.siliconflow]
+label = "SiliconFlow (hosted open-weight models)"
+label_zh = "硅基流动 SiliconFlow（托管开源模型）"
+region = "cn"
+litellm = "openai"
+key_env = "SILICONFLOW_API_KEY"
+base_env = "SILICONFLOW_API_BASE"
+api_base = "https://api.siliconflow.cn/v1"
+api_base_intl = "https://api.siliconflow.com/v1"
+docs = "https://www.siliconflow.cn/pricing"
+key_page = "https://cloud.siliconflow.cn/account/ak"
+pricing = "CNY per 1M tokens: GLM-5.3-Flash in 0.8 / out 2.8; DeepSeek-V4.1-Flash in 2 / out 8; DeepSeek-V4-Pro in 12 / out 24; SenseVoiceSmall free; CosyVoice2 0.05 per 1k characters"
+checked = 2026-12-18
+default = "mid"
+text_only = ["deepseek-ai/DeepSeek-V4-Pro"]
+notes = "The only channel here with both speech-to-text and text-to-speech. TTS voices are named <model>:<voice>, e.g. FunAudioLLM/CosyVoice2-0.5B:anna; OpenAI voice names are rejected."
+[providers.siliconflow.models]
+fast = "zai-org/GLM-5.3-Flash"
+mid = "deepseek-ai/DeepSeek-V4.1-Flash"
+strong = "deepseek-ai/DeepSeek-V4-Pro"
+vision = "zai-org/GLM-5.3-Flash"
+stt = "FunAudioLLM/SenseVoiceSmall"
+tts = "FunAudioLLM/CosyVoice2-0.5B"
+[providers.siliconflow.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+[providers.bailian]
+label = "Alibaba Bailian / DashScope (Qwen)"
+label_zh = "阿里云百炼（通义千问 Qwen）"
+region = "cn"
+litellm = "dashscope"
+key_env = "DASHSCOPE_API_KEY"
+base_env = "DASHSCOPE_API_BASE"
+api_base = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+api_base_intl = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+docs = "https://help.aliyun.com/zh/model-studio/models"
+key_page = "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key"
+pricing = "CNY per 1M tokens (Beijing region): qwen3.8-flash in 0.8 / out 2.7; qwen3.7-plus in 2 / out 8; qwen4-max in 10 / out 30"
+checked = 2026-12-18
+default = "mid"
+notes = "Keys are bound to the region they were created in: a Beijing key only works on the Beijing base URL."
+[providers.bailian.models]
+fast = "qwen3.8-flash"
+mid = "qwen3.7-plus"
+strong = "qwen4-max"
+vision = "qwen3.8-flash"
+[providers.bailian.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+[providers.zhipu]
+label = "Zhipu GLM (bigmodel.cn; Z.ai abroad)"
+label_zh = "智谱 GLM 开放平台（bigmodel.cn）"
+region = "cn"
+litellm = "zai"
+audio_litellm = "openai"
+key_env = "ZAI_API_KEY"
+base_env = "ZAI_API_BASE"
+api_base = "https://open.bigmodel.cn/api/paas/v4"
+api_base_intl = "https://api.z.ai/api/paas/v4"
+docs = "https://docs.bigmodel.cn/cn/guide/start/model-overview.md"
+key_page = "https://bigmodel.cn/usercenter/proj-mgmt/apikeys"
+pricing = "CNY per 1M tokens: glm-5.3-flash in 0.8 / out 2.8; glm-5.3 and glm-5.4 in 8 / out 28; glm-tts 2 per 10k characters; glm-asr-2512 16 per 1M tokens"
+checked = 2026-12-18
+default = "mid"
+text_only = ["glm-5.3"]
+notes = "Speech-to-text takes clips up to 30 seconds. TTS returns wav or pcm only (no mp3); voices: tongtong, chuichui, xiaochen, jam, kazi, douji, luodo."
+[providers.zhipu.models]
+fast = "glm-5.3-flash"
+mid = "glm-5.3"
+strong = "glm-5.4"
+vision = "glm-5.3-flash"
+stt = "glm-asr-2512"
+tts = "glm-tts"
+[providers.zhipu.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+[providers.ark]
+label = "Volcengine Ark (Doubao)"
+label_zh = "火山方舟（豆包 Doubao）"
+region = "cn"
+litellm = "volcengine"
+key_env = "ARK_API_KEY"
+base_env = "ARK_API_BASE"
+api_base = "https://ark.cn-beijing.volces.com/api/v3"
+docs = "https://docs.volcengine.com/docs/ark/model-list?lang=zh"
+key_page = "https://ark.volcengine.com/region:cn-beijing/apikey"
+pricing = "CNY per 1M tokens: doubao-seed-2-1-lite in 0.8 / out 2.7; doubao-seed-2-2-turbo in 3 / out 15; doubao-seed-2-1-pro in 6 / out 30"
+checked = 2026-12-18
+default = "mid"
+notes = "Each model has to be switched on once in the Ark console before its id answers."
+[providers.ark.models]
+fast = "doubao-seed-2-1-lite-260915"
+mid = "doubao-seed-2-2-turbo-261215"
+strong = "doubao-seed-2-1-pro-260915"
+vision = "doubao-seed-2-1-lite-260915"
+[providers.ark.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+# ------------------------------------------------------------------ Chinese flat-rate plans
+# Each plan has its own key and (except MiniMax) its own base URL. Read `terms` before buying:
+# most plans are sold for interactive use inside coding tools, not as a general API.
+
+[providers.zhipu-coding]
+label = "Zhipu GLM Coding Plan"
+label_zh = "智谱 GLM Coding Plan（包月）"
+region = "cn"
+plan = true
+litellm = "openai"
+key_env = "ZAI_CODING_API_KEY"
+base_env = "ZAI_CODING_API_BASE"
+api_base = "https://open.bigmodel.cn/api/coding/paas/v4"
+api_base_intl = "https://api.z.ai/api/coding/paas/v4"
+docs = "https://docs.bigmodel.cn/cn/coding-plan/overview.md"
+key_page = "https://bigmodel.cn/apikey/coding-plan-per"
+buy_page = "https://bigmodel.cn/glm-coding"
+pricing = "Lite / Pro / Max monthly tiers; mainland prices are only shown on the purchase page (Z.ai: from 18 USD a month)"
+checked = 2026-12-18
+default = "mid"
+text_only = ["glm-5.3"]
+terms = "Zhipu limits the plan to its list of supported tools (Hermes Agent is on the list) and forbids general API use from self-built apps, bots or backends, and any resale or forwarding (subscription agreement 7.2). Repeat violations can get the account banned."
+[providers.zhipu-coding.models]
+fast = "glm-5.3-flash"
+mid = "glm-5.3"
+strong = "glm-5.4"
+vision = "glm-5.3-flash"
+[providers.zhipu-coding.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+[providers.kimi-coding]
+label = "Kimi Code (Kimi membership)"
+label_zh = "Kimi Code（Kimi 会员，Plus 及以上）"
+region = "cn"
+plan = true
+litellm = "moonshot"
+key_env = "KIMI_CODING_API_KEY"
+base_env = "KIMI_CODING_API_BASE"
+api_base = "https://api.kimi.com/coding/v1"
+api_base_intl = "https://api.kimi.ai/coding/v1"
+docs = "https://www.kimi.com/code/docs/kimi-code/models.html"
+key_page = "https://www.kimi.com/code/console"
+buy_page = "https://www.kimi.com/membership/pricing"
+pricing = "CNY per month: Plus 99, Pro 199, Max 699, Ultra 1399 (the 49 Go tier has no Kimi Code quota)"
+checked = 2026-12-18
+default = "mid"
+terms = "Personal interactive use only. Kimi forbids scripted or batch use, forwarding the account through a reverse proxy for other people, resale, and forged client identity; a mistyped model id silently falls back to a weaker model."
+[providers.kimi-coding.models]
+fast = "k3.1-pro"
+mid = "k3.1-pro"
+strong = "k3.1-pro"
+vision = "k3.1-pro"
+[providers.kimi-coding.tiers]
+SIMPLE = { model = "fast", reasoning_effort = "low" }
+MEDIUM = { model = "mid", reasoning_effort = "low" }
+COMPLEX = { model = "strong", reasoning_effort = "high" }
+REASONING = { model = "strong", reasoning_effort = "max" }
+
+[providers.minimax-plan]
+label = "MiniMax M Plan"
+label_zh = "MiniMax M Plan（包月）"
+region = "cn"
+plan = true
+litellm = "minimax"
+audio_strip = "/v1"
+key_env = "MINIMAX_PLAN_API_KEY"
+base_env = "MINIMAX_PLAN_API_BASE"
+api_base = "https://api.minimax.cn/v1"
+api_base_intl = "https://api.minimax.io/v1"
+docs = "https://platform.minimaxi.com/docs/m-plan/intro.md"
+key_page = "https://platform.minimax.cn/console/plan"
+buy_page = "https://www.minimax.cn/m-plan"
+pricing = "CNY per month, list price: Go 49, Explore 119, Build 469"
+checked = 2026-12-18
+default = "mid"
+terms = "Sold for individual, interactive developer use; MiniMax recommends pay-as-you-go for production. Any OpenAI-compatible tool is allowed and Hermes Agent is named. The plan key (sk-cp-...) is separate from the pay-as-you-go key."
+[providers.minimax-plan.models]
+fast = "MiniMax-M3.1-Flash"
+mid = "MiniMax-M4"
+strong = "MiniMax-M4"
+vision = "MiniMax-M3.1-Flash"
+tts = "speech-2.6-hd"
+[providers.minimax-plan.tiers]
+SIMPLE = { model = "fast", reasoning_effort = "low" }
+MEDIUM = { model = "mid", reasoning_effort = "low" }
+COMPLEX = { model = "strong", reasoning_effort = "high" }
+REASONING = { model = "strong", reasoning_effort = "max" }
+
+[providers.ark-coding]
+label = "Volcengine Ark Coding Plan"
+label_zh = "火山方舟 Coding Plan（包月）"
+region = "cn"
+plan = true
+litellm = "openai"
+key_env = "ARK_CODING_API_KEY"
+base_env = "ARK_CODING_API_BASE"
+api_base = "https://ark.cn-beijing.volces.com/api/coding/v3"
+docs = "https://docs.volcengine.com/docs/ark/coding-plan-personal-plan-overview?lang=zh"
+key_page = "https://ark.volcengine.com/region:cn-beijing/apikey"
+buy_page = "https://www.volcengine.com/activity/codingplan"
+pricing = "Lite and Pro monthly tiers; prices are only shown on the purchase page"
+checked = 2026-12-18
+default = "mid"
+terms = "Volcengine says the quota only counts inside AI coding or agent tools (Hermes Agent is on its supported list) and may not be used for API calls; use from unsupported tools can be treated as abuse and the subscription or account suspended. The key is an ordinary Ark key; only the base URL differs."
+[providers.ark-coding.models]
+fast = "doubao-seed-2.1-lite"
+mid = "doubao-seed-evolving"
+strong = "doubao-seed-2.1-pro"
+vision = "doubao-seed-2.1-lite"
+[providers.ark-coding.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+# ------------------------------------------------------------------ outside China
+
+[providers.openrouter]
+label = "OpenRouter (Chinese models, served outside China)"
+label_zh = "OpenRouter（境外使用，中国大陆通常连不上）"
+region = "intl"
+litellm = "openrouter"
+key_env = "OPENROUTER_API_KEY"
+docs = "https://openrouter.ai/api/v1/models"
+key_page = "https://openrouter.ai/keys"
+pricing = "USD per 1M tokens: z-ai/glm-5.3-flash in 0.04 / out 0.18; deepseek/deepseek-v4.1-flash in 0.05 / out 0.48; qwen/qwen4-max in 1.43 / out 4.28"
+checked = 2026-12-18
+default = "mid"
+[providers.openrouter.models]
+fast = "z-ai/glm-5.3-flash"
+mid = "deepseek/deepseek-v4.1-flash"
+strong = "qwen/qwen4-max"
+vision = "deepseek/deepseek-v4.1-flash"
+[providers.openrouter.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong", reasoning_effort = "high" }
+
+# ------------------------------------------------------------------ local open weights
+
+[providers.ollama]
+label = "Ollama on this machine"
+label_zh = "本机 Ollama（开源模型，完全离线）"
+region = "local"
+litellm = "ollama_chat"
+base_env = "OLLAMA_API_BASE"
+ask_base = true
+api_base = "http://localhost:11434"
+docs = "https://ollama.com/library/qwen3.5/tags"
+key_page = "https://ollama.com/download"
+pricing = "free; qwen3.5:9b is a 6.6 GB download and fits a 16 GB Mac, qwen3.8:27b (18 GB) needs 32 GB"
+checked = 2026-12-18
+default = "mid"
+notes = "Pull the model first: ollama pull qwen3.5:9b"
+[providers.ollama.vars]
+OLLAMA_MODEL = { prompt = "Ollama model tag (text + image)", default = "qwen3.5:9b" }
+[providers.ollama.models]
+fast = "${OLLAMA_MODEL}"
+mid = "${OLLAMA_MODEL}"
+strong = "${OLLAMA_MODEL}"
+vision = "${OLLAMA_MODEL}"
+[providers.ollama.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
+
+[providers.local]
+label = "Any OpenAI-compatible server (LM Studio, vLLM, ...)"
+label_zh = "自建 OpenAI 兼容服务（LM Studio、vLLM 等）"
+region = "local"
+litellm = "openai"
+base_env = "LOCAL_API_BASE"
+ask_base = true
+api_base = "http://localhost:1234/v1"
+key_env = "LOCAL_API_KEY"
+key_optional = true
+docs = "https://lmstudio.ai/docs/developer/openai-compat"
+key_page = "https://lmstudio.ai/download"
+pricing = "free; LM Studio listens on http://localhost:1234/v1, vLLM on http://localhost:8000/v1, neither needs a key by default"
+checked = 2026-12-18
+default = "mid"
+[providers.local.vars]
+LOCAL_MODEL = { prompt = "Model id exactly as the server lists it under /v1/models" }
+[providers.local.models]
+fast = "${LOCAL_MODEL}"
+mid = "${LOCAL_MODEL}"
+strong = "${LOCAL_MODEL}"
+[providers.local.tiers]
+SIMPLE = { model = "fast" }
+MEDIUM = { model = "mid" }
+COMPLEX = { model = "strong" }
+REASONING = { model = "strong" }
