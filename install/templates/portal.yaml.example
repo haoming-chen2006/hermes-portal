@@ -1,0 +1,55 @@
+# Owner settings for the Hermes portal plugins and the LiteLLM router.
+# install/install.sh writes this file once as ~/.hermes/portal.yaml (in $HERMES_HOME when that is
+# set) and never overwrites it. Every key is optional: without a key the plugins use neutral
+# wording ("the user"), list only this machine and send no speech vocabulary.
+# Plugins read the file when the gateway starts: after editing, run `hermes gateway restart`.
+
+# What the agents and the Chat / Voice greetings call you.
+owner_name: "{{OWNER_NAME}}"
+
+# Pronouns used in agent prompts, as subject/object/possessive. Default: they/them/their.
+# owner_pronouns: she/her/her
+
+# Email page, "regenerate draft": who the replies are written for.
+# owner_full_name: Li Wei
+# owner_bio: product designer in Shanghai
+
+# Voice page: names and terms the speech-to-text model should spell correctly.
+# voice_vocabulary:
+#   - Hermes
+#   - Kanban
+#   - Li Wei
+
+# Projects home page, "Always-on" card: the machines to list and probe. Without this key the
+# card shows only the machine the page runs on.
+#   host     = the machine's Tailscale name (first label of its MagicDNS name)
+#   board    = the URL of that machine's Webapp
+#   ip       = shown until Tailscale reports the address (optional)
+#   platform = Linux or Darwin: tells a machine without Tailscale which entry it is (optional)
+# machines:
+#   - id: mac
+#     label: Mac mini
+#     host: mac-mini
+#     provider: Mac
+#     board: https://mac-mini.your-tailnet.ts.net
+#   - id: cloud
+#     label: my-server
+#     host: my-server
+#     provider: Aliyun
+#     board: https://my-server.your-tailnet.ts.net
+#     platform: Linux
+
+# hub tool description: where your agents run, e.g. "Mac + cloud".
+# hub_scope: Mac + cloud
+
+# hub: public address of a paper notebook site, if you publish one.
+# paper_site: https://example.com/paper/
+
+# Router relay mode (`uv run channels.py mode relay`): address of the far router that holds the
+# OpenAI / Anthropic keys. RELAY_API_BASE in litellm/.env overrides it. Write it as one plain line.
+# relay_api_base: http://100.64.0.10:4820
+
+# Projects, "write the project brief": your own request text instead of the built-in one.
+# Fields: {brief} {folder} {history} {human}.
+# project_brief_prompt: |-
+#   Set up this project: write `{brief}` ...

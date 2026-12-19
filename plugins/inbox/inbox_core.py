@@ -51,6 +51,17 @@ _local = threading.local()
 # ---------------------------------------------------------------- files
 
 
+def portal_settings() -> dict[str, Any]:
+    """Owner settings from <Hermes root>/portal.yaml (install/templates/portal.yaml.example)."""
+    try:
+        import hermes_yaml as yaml
+
+        data = yaml.safe_load((HERMES_HOME / "portal.yaml").read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001 - a missing or broken settings file means "no settings"
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def now_iso() -> str:
     return dt.datetime.now(TZ).isoformat(timespec="seconds")
 

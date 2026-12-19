@@ -189,8 +189,16 @@ def regenerate(msg_id: str, payload: RegenerateBody) -> dict[str, Any]:
         thread = core.thread_view(item["thread_id"], per_message_limit=4000)
     except Exception as exc:
         raise _gmail_error(exc) from exc
+    own = core.portal_settings()
+    name = str(own.get("owner_name") or "").strip()
+    pronouns = [w.strip().lower() for w in str(own.get("owner_pronouns") or "").split("/")]
+    their = pronouns[2] if len(pronouns) == 3 and pronouns[2] else "their"
+    who = str(own.get("owner_full_name") or "").strip() or name or "the user"
+    if str(own.get("owner_bio") or "").strip():
+        who += f" ({str(own['owner_bio']).strip()})"
+    me = f"{name} (me)" if name else "Me"
     transcript = "\n\n".join(
-        f"--- {m['date'][:16]} {'Haoming (me)' if m['from_me'] else m['from_name'] + ' <' + m['from_email'] + '>'}\n"
+        f"--- {m['date'][:16]} {me if m['from_me'] else m['from_name'] + ' <' + m['from_email'] + '>'}\n"
         f"{m['body']}"
         for m in thread["messages"]
     )
@@ -198,10 +206,10 @@ def regenerate(msg_id: str, payload: RegenerateBody) -> dict[str, Any]:
     current = payload.current if payload.current is not None else (item.get("draft") or {}).get("body", "")
     instruction = payload.instruction.strip() or "Write a better reply."
     system = (
-        "You draft email replies for Haoming Chen (UC Berkeley student). Output ONLY the reply body as plain text: "
+        f"You draft email replies for {who}. Output ONLY the reply body as plain text: "
         "no subject line, no quoted history, no commentary. Answer every question the sender asked. Never invent "
-        "facts, dates, or commitments; put [brackets] around anything Haoming must fill in. "
-        f"Voice notes from his sent mail: {voice}"
+        f"facts, dates, or commitments; put [brackets] around anything {name or 'the user'} must fill in. "
+        f"Voice notes from {their} sent mail: {voice}"
     )
     user = (
         f"Subject: {thread['subject']}\n\nThread (oldest first):\n{transcript}\n\n"

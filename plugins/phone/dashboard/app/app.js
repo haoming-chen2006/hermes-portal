@@ -69,10 +69,14 @@ const ZH = {
   Today: '今日',
   "Show or hide today's summary": '显示或收起今日概览',
   'Brief me': '播报概览',
-  'Up late, Haoming': '夜深了，Haoming',
-  'Morning, Haoming': '早上好，Haoming',
-  'Afternoon, Haoming': '下午好，Haoming',
-  'Evening, Haoming': '晚上好，Haoming',
+  'Up late': '夜深了',
+  'Good morning': '早上好',
+  'Good afternoon': '下午好',
+  'Good evening': '晚上好',
+  'Up late, {0}': '夜深了，{0}',
+  'Morning, {0}': '早上好，{0}',
+  'Afternoon, {0}': '下午好，{0}',
+  'Evening, {0}': '晚上好，{0}',
   // dock
   'Type to Hermes…': '给 Hermes 发消息…',
   Message: '消息',
@@ -600,7 +604,7 @@ function splitSentences(text, final) {
     const end = m.index + m[0].length
     if (end >= text.length && !final && !/\s$/.test(m[0]) && m[0] !== '\n') break
     const piece = text.slice(start, end).trim()
-    // A finished sentence (punctuation then a space) goes to TTS at once, however short ("Hi Haoming.").
+    // A finished sentence (punctuation then a space) goes to TTS at once, however short ("Hi there.").
     const finished = (/\s$/.test(m[0]) || /[。！？][”’」』）]*$/.test(m[0])) && !/\b(?:Dr|Mr|Mrs|Ms|St|vs|e\.g|i\.e|etc|No)\.\s*$/i.test(piece)
     if (piece.length >= 2 && (finished || piece.length >= 24 || end - start >= 24 || final || /\n/.test(m[0]))) {
       out.push(piece)
@@ -1078,9 +1082,14 @@ $('briefBtn').addEventListener('click', () => {
 
 // ---------------------------------------------------------------- boot
 
+// The owner's name comes with /status (owner_name in ~/.hermes/portal.yaml); the last value is kept on
+// this device so the greeting is complete before /status answers.
 function greet() {
   const h = new Date().getHours()
-  els.greeting.textContent = tr(h < 5 ? 'Up late, Haoming' : h < 12 ? 'Morning, Haoming' : h < 18 ? 'Afternoon, Haoming' : 'Evening, Haoming')
+  const name = store.get('ownerName', '')
+  els.greeting.textContent = name
+    ? tr(`${h < 5 ? 'Up late' : h < 12 ? 'Morning' : h < 18 ? 'Afternoon' : 'Evening'}, {0}`, name)
+    : tr(h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening')
 }
 
 async function restore() {
@@ -1089,6 +1098,10 @@ async function restore() {
     els.profileName.textContent = st.profile
     lastStatus = st
     renderEngine()
+    if (typeof st.owner_name === 'string' && st.owner_name !== store.get('ownerName', '')) {
+      store.set('ownerName', st.owner_name)
+      greet()
+    }
     // The Hermes app language decides unless this device (or the Webapp frame, via ?lang=) chose one.
     const serverLang = normLang(st.language)
     if (serverLang) {

@@ -17,20 +17,21 @@ LITELLM_PIN="1.112.1"
 PORTAL_PLUGINS="chat hub inbox mission-control phone reminders studio workshop"
 # name:subfolder that holds the Webapp UI (plugin.js); hub has no UI.
 PORTAL_UIS="chat:webapp inbox:webapp mission-control:desktop phone:webapp reminders:webapp studio:webapp workshop:webapp"
-# channels.py restarts the router by this label, so it cannot be renamed here.
-LITELLM_LABEL="io.github.haoming.hermes-litellm"
+# The router's launchd job, named after the installing user. litellm/channels.py finds the job by
+# the run.sh it starts, so HERMES_LITELLM_LABEL may rename it.
+LITELLM_LABEL="${HERMES_LITELLM_LABEL:-io.github.$(id -un).hermes-litellm}"
 GATEWAY_LABEL="ai.hermes.gateway"
 ROUTER_PORT="${HERMES_LITELLM_PORT:-4820}"
 WEBAPP_PORT="${HERMES_WEBAPP_PORT:-9120}"   # override only for testing; Hermes itself reads webapp.port
 
 # ---------------------------------------------------------------- paths
-# REPO_REAL: where this checkout really is. PORTAL: ~/hermes-portal, the path
-# the plugins hardcode (see install/PORTABILITY.md); install.sh makes it exist.
+# REPO_REAL: where this checkout really is. The plugins find the repo from their
+# own location, so it can live anywhere; PORTAL is the same path under its older name.
 lib_init_paths() {
     local here
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
     REPO_REAL="$(cd "$here/.." && pwd -P)"
-    PORTAL="$HOME/hermes-portal"
+    PORTAL="$REPO_REAL"
     HERMES_HOME="${HERMES_HOME:-$HOME/.hermes}"
     export HERMES_HOME
     STATE_DIR="$HERMES_HOME/portal-install"
@@ -163,7 +164,7 @@ link_dir() {
 }
 
 # Link the eight plugins and the seven Webapp UIs exactly as on the owner's Mac:
-#   ~/.hermes/plugins/<name>          -> ~/hermes-portal/plugins/<name>
+#   ~/.hermes/plugins/<name>          -> <this checkout>/plugins/<name>
 #   ~/.hermes/desktop-plugins/<name>  -> ~/.hermes/plugins/<name>/<ui folder>
 link_portal_plugins() {
     local name pair sub
@@ -188,25 +189,28 @@ render_template() {
     printf '%s\n' "${text//\{\{OWNER_NAME\}\}/$OWNER_NAME}"
 }
 
-# apply_hub_block SOUL_FILE: replace (or append) the managed block between the
-# hermes-hub markers; everything outside the markers is left as the user wrote it.
-apply_hub_block() {
-    local soul="$1" block tmp
-    # A block written by plugins/hub/sync_soul.py (the owner's own Mac) is not ours to replace.
-    if [ -f "$soul" ] && grep -q 'hermes-hub:begin' "$soul" && ! grep -q 'hermes-hub:begin (managed by ~/hermes-portal/install/install.sh' "$soul"; then
+# write_portal_settings: create $HERMES_HOME/portal.yaml (the owner settings the plugins read)
+# from the template with the owner's name. An existing file is the user's and is never touched.
+write_portal_settings() {
+    local file="$HERMES_HOME/portal.yaml"
+    if [ -f "$file" ]; then
+        ok "portal.yaml 已存在，保留原样" "portal.yaml exists; keeping it ($file)"
         return 0
     fi
-    block="$(render_template "$REPO_REAL/install/templates/hub-block.md")"
-    if [ "$DRY_RUN" = true ]; then note_dry "write the managed hermes-hub block into $soul"; return 0; fi
-    tmp="$(mktemp "${soul}.XXXXXX")"
-    if [ -f "$soul" ]; then
-        awk '/<!-- hermes-hub:begin/ {skip=1} !skip {print} /<!-- hermes-hub:end -->/ {skip=0}' "$soul" \
-            | awk '{lines[NR]=$0} END {n=NR; while (n>0 && lines[n] ~ /^[[:space:]]*$/) n--; for (i=1;i<=n;i++) print lines[i]}' > "$tmp"
-        [ -s "$tmp" ] && printf '\n' >> "$tmp"
-    fi
-    printf '%s\n' "$block" >> "$tmp"
-    if [ -f "$soul" ] && cmp -s "$tmp" "$soul"; then rm -f "$tmp"; return 0; fi
-    mv "$tmp" "$soul"
+    if [ "$DRY_RUN" = true ]; then note_dry "write $file from install/templates/portal.yaml.example (owner_name filled in)"; return 0; fi
+    ( umask 077; render_template "$REPO_REAL/install/templates/portal.yaml.example" > "$file" )
+    ok "已写入 portal.yaml（称呼、常驻机器、语音词表都在这里改）" "wrote $file (your name; machines and voice vocabulary can be added there)"
+}
+
+# sync_hub_blocks: write the managed hermes-hub block into SOUL.md of the root and of every
+# profile with plugins/hub/sync_soul.py, the same script the owner's Mac uses. Everything outside
+# the markers is left as the user wrote it.
+sync_hub_blocks() {
+    local py
+    if [ "$DRY_RUN" = true ]; then note_dry "$(show python3 "$REPO_REAL/plugins/hub/sync_soul.py")   # the managed hermes-hub block in every SOUL.md"; return 0; fi
+    py="$(hermes_python || command -v python3 || true)"
+    [ -n "$py" ] || die "找不到 Python" "no Python interpreter found to run plugins/hub/sync_soul.py"
+    HERMES_BIN="${HERMES_CMD:-}" "$py" "$REPO_REAL/plugins/hub/sync_soul.py"
 }
 
 # sync_router_key ENV_FILE: copy LITELLM_MASTER_KEY from the router's .env into a

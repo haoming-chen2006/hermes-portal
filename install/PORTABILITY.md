@@ -2,48 +2,85 @@
 
 For the lead, not for users. Every place in the tracked plugin, router and script code that
 assumes this owner or this machine, ordered by what it does to a fresh install on someone else's
-Mac. Nothing here was edited: the plugins and `litellm/` were being changed by other agents while
-this list was made (2026-12-18, ~17:00), so line numbers drift. Each entry quotes a snippet to
-search for.
+Mac. The list was made on 2026-12-18 (~17:00) without editing anything; line numbers are from that
+state and have drifted. Each entry quotes a snippet to search for.
 
-"Installer covers it" means `install/install.sh` works around the problem today; the code fix is
-still worth making so the workaround can go.
+**Status after the fix pass (2026-12-18, evening): A 7 of 7 fixed · B 15 of 15 fixed · C 4 items
+fixed, the rest left · D comments fixed, the rest left.** Each entry below says what was done.
 
-Counts: **A 7 · B 15 · C about 22 · D about 25.**
+## How it was fixed: `portal.yaml`
+
+Everything that belongs to one owner now lives in one file outside git, `~/.hermes/portal.yaml`
+(in `$HERMES_HOME` when set; a profile's `HERMES_HOME` resolves to the root). Every key is
+optional, and without a key the code is neutral: "the user", only this machine, no speech
+vocabulary. `install/templates/portal.yaml.example` documents the keys; `install/install.sh` writes
+the file once with the name it asks for (stage `profiles`) and never overwrites it.
+
+| Key | Read by |
+|---|---|
+| `owner_name` | chat (`_owner_name`: transcript framing, `/models` → greeting), phone (`/status` → greeting), hub (`hub_core.OWNER`: tool description, overview, schedule note), `hub/sync_soul.py`, inbox, reminders (`owner()`), workshop (`owner_name()`) |
+| `owner_pronouns` | hub tool description, inbox, reminders, workshop |
+| `owner_full_name`, `owner_bio` | inbox draft prompt |
+| `voice_vocabulary` | phone (`STT_VOCAB`, `STT_PROMPT_ZH`) |
+| `machines` | mission-control (`_configured_machines`, `/servers`) |
+| `project_brief_prompt` | mission-control (`_brief_prompt`) |
+| `hub_scope`, `paper_site` | hub |
+| `relay_api_base` | `litellm/channels.py` (`relay_base`) |
+
+Each plugin has its own few-line loader (`hermes_yaml`, falling back to PyYAML where the file can
+run outside Hermes); there is no shared module. `sync_soul.py` and `channels.py` read their one key
+as a plain line because they run on interpreters without a YAML library. The owner's own block for
+SOUL.md is a second untracked file, `~/.hermes/hub/soul_block.md`.
+
+The owner's Mac has both files with the values that used to be in the code, so its prompts, lists
+and greetings are unchanged (compared value by value against the previous commit). The plugins read
+`portal.yaml` when the gateway starts. **A machine that pulls this code without a `portal.yaml`
+(the cloud server) gets the neutral wording until the file is copied there.**
+
+"Installer covers it" in section A describes the workaround that existed before the fix.
 
 ## A. Breaks the install or a core page
 
-| # | Where | Snippet | On a fresh Mac | Proposed fix | Installer covers it? |
-|---|---|---|---|---|---|
-| A1 | `litellm/io.github.haoming.hermes-litellm.plist:6-11` | `/Users/haoming/hermes-portal/litellm/run.sh` | launchd cannot exec; router never starts; every `custom:autoroute` profile fails | Delete the tracked plist; keep only `install/templates/launchd/hermes-litellm.plist.template` | Yes: renders the template with the installing user's paths |
-| A2 | `litellm/channels.py:55` | `LAUNCHD_LABEL = "io.github.haoming.hermes-litellm"` | `channels.py mode/add/primary` write the config, then fail at `launchctl kickstart` unless the job has exactly this label | Read `HERMES_LITELLM_LABEL` from env/.env with this as default; share it with the installer | Yes: the installer keeps this label (so the friend's job is named after the owner) |
-| A3 | `litellm/run.sh:10`, `:3` | `exec "$HOME/.local/bin/litellm"`, `source ./.env` | KeepAlive crash loop if litellm is elsewhere or `.env` is missing | `$(command -v litellm \|\| echo "$HOME/.local/bin/litellm")`; clear error when `.env` is absent | Yes: `uv tool install` puts litellm at that path; `.env` is created first |
-| A4 | `plugins/chat/dashboard/plugin_api.py:44` (error text `:99`) | `ENV_PATH = Path.home() / "hermes-portal" / "litellm" / ".env"` | Repo anywhere but `~/hermes-portal`: `/models` returns 503, model picker empty | `Path(__file__).resolve().parents[3] / "litellm" / ".env"` (resolve follows the plugin symlink) or `HERMES_PORTAL_ROOT` | Yes: creates the `~/hermes-portal` symlink when the checkout is elsewhere; refuses if another repo is there |
-| A5 | `plugins/chat/dashboard/plugin_api.py:53` | `AGENT_PROFILE = os.environ.get("HERMES_CHAT_PROFILE", "assistant")` | No `assistant` profile: every chat message ends in an error bubble | Fall back to `default` when the profile dir is absent | Yes: seeds `assistant` |
-| A6 | `plugins/phone/dashboard/plugin_api.py:57` (chip in `app/index.html:28`) | `DEFAULT_PROFILE = "phone-manager"` | Every voice turn returns the hermes error text | Same fallback | Yes: seeds `phone-manager` |
-| A7 | `plugins/mission-control/dashboard/plugin_api.py:~987`, `:1086` | `"No worker profile to clone the setup from."` | No `template-*` profile: `POST /workers` is 400, nobody can be onboarded, Projects stops at "Onboard a manager first" | Allow cloning from `default`; or ship the templates as a Hermes profile distribution (`hermes profile install`) | Yes: seeds `template-manager`, `template-worker`, `manager` |
+| # | Where | Snippet | On a fresh Mac | Status |
+|---|---|---|---|---|
+| A1 | `litellm/io.github.haoming.hermes-litellm.plist:6-11` | `/Users/haoming/hermes-portal/litellm/run.sh` | launchd cannot exec; router never starts | **Fixed.** Tracked plist deleted. The only source is `install/templates/launchd/hermes-litellm.plist.template`; rendered for the owner it is byte-identical to the plist installed on his Mac, so the installer leaves that job alone |
+| A2 | `litellm/channels.py:55` | `LAUNCHD_LABEL = "io.github.haoming.hermes-litellm"` | `channels.py mode/add/primary` fail at `launchctl kickstart` unless the job has this label | **Fixed.** `launchd_label()`: `HERMES_LITELLM_LABEL` (environment or `.env`), else the LaunchAgent whose program is this folder's `run.sh`, else `io.github.<user>.hermes-litellm`. `install/lib.sh` uses the same default, so a friend's job is named after the friend |
+| A3 | `litellm/run.sh:10`, `:3` | `exec "$HOME/.local/bin/litellm"`, `source ./.env` | KeepAlive crash loop if litellm is elsewhere or `.env` is missing | **Fixed.** `~/.local/bin/litellm` first (launchd's PATH is bare), then `PATH`, or `HERMES_LITELLM_BIN`; a missing `.env` or binary prints what to do and waits 30 s before exiting |
+| A4 | `plugins/chat/dashboard/plugin_api.py:44` | `ENV_PATH = Path.home() / "hermes-portal" / "litellm" / ".env"` | Repo anywhere else: `/models` returns 503 | **Fixed.** `PORTAL_ROOT` = `HERMES_PORTAL_ROOT` or the file's resolved location (falls back to `~/hermes-portal` for a copied plugin folder). Same for `hub/memory_llm.py` and the reminders call command. The installer no longer creates or requires `~/hermes-portal` |
+| A5 | `plugins/chat/dashboard/plugin_api.py:53` | `AGENT_PROFILE = os.environ.get("HERMES_CHAT_PROFILE", "assistant")` | No `assistant` profile: every message ends in an error bubble | **Fixed.** `_agent_profile()` falls back to `default` when the profile is absent |
+| A6 | `plugins/phone/dashboard/plugin_api.py:57` | `DEFAULT_PROFILE = "phone-manager"` | Every voice turn returns the hermes error text | **Fixed.** `_profile()` falls back to `default`. The chip in `app/index.html` still shows `phone-manager` for the moment before `/status` answers |
+| A7 | `plugins/mission-control/dashboard/plugin_api.py` | `"No worker profile to clone the setup from."` | No `template-*` profile: nobody can be onboarded | **Fixed.** With no template or wired worker, `POST /workers` clones Hermes's built-in `default` profile. Not exercised end to end (it creates a profile); the installer still seeds the templates |
 
 ## B. Leaks the owner's identity or contacts the owner's infrastructure
 
-| # | Where | Snippet | Effect | Proposed fix |
-|---|---|---|---|---|
-| B1 | `plugins/hub/soul_block.md:3,16,17,20-27`; `plugins/hub/sync_soul.py:12` | `working for Haoming`, `hermes-cloud on DigitalOcean, reachable at go/cloud`, `Claude Max subscription`; `ROOT = Path.home() / ".hermes"` | Running `sync_soul.py` tells every agent it works for Haoming and has a cloud server, go-links, Google Workspace and Claude Max | Make `sync_soul.py` render `install/templates/hub-block.md` with the owner name from `~/.hermes/portal-install/owner-name`, and honor `HERMES_HOME`. **Until then the installer writes its own block and does not call `sync_soul.py`; running it by hand on the friend's Mac undoes that.** |
-| B2 | `plugins/hub/__init__.py:16` | `"Haoming's global memory across all his Hermes agents (every profile, Mac + cloud)…"` | Tool description sent to every model on every turn | Owner name from one setting; drop "Mac + cloud" |
-| B3 | `plugins/hub/hub_core.py:42`, `:416`, `:442`, `:584` | `PAPER_SITE = "https://haoming-chen2006.github.io/paper/"`, `"…confirm with Haoming first."`, `"what": "Haoming's Hermes hub…"` | Tool output names the owner and links to his site | Owner setting; `PAPER_SITE` from env, empty by default |
-| B4 | `plugins/chat/dashboard/plugin_api.py:402,409` | `'Haoming' if m['role'] == 'user'`, `"Haoming's new message:\n"` | After edit/regenerate the agent is told the user is Haoming | `"User"` or the owner setting |
-| B5 | `plugins/chat/webapp/plugin.js:192` (keys `:62-65`) | `tr('Good morning, Haoming')` ×4 | Greeting on the Chat home page | Name from a backend `/me`; no name when unset |
-| B6 | `plugins/phone/dashboard/app/app.js:~1083` (keys `:72-75`); `app/index.html:42` | `'Morning, Haoming'`, `<h1 id="greeting">Hi Haoming</h1>` | Greeting on the phone page | Same |
-| B7 | `plugins/phone/dashboard/plugin_api.py:426-428` | `STT_VOCAB = "Hermes, Haoming, Kanban, LING 100, Data C104, CS 161, … hermes-cloud …"` | Sent as the speech-recognition prompt (also in Chinese); `_echoes_vocab` can blank a real transcript that matches it | Vocabulary from `data/state.json`, neutral default (`Hermes, Kanban`) |
-| B8 | `plugins/reminders/reminders_core.py:180,197,214,217,222,237,242` | `"also phone Haoming with the call-me skill"`, `"Follow Haoming's standing rules…"`, `'Watch reminder "{name}" for Haoming.'` | In every scheduled-job prompt | Owner setting; "your user" |
-| B9 | `plugins/reminders/reminders_core.py:49`, `:649-662` | `CLAUDE_MEMORY_DIR = CLAUDE_DIR / "projects" / "-Users-haoming" / "memory"`, `"# Haoming's Claude Code rules and memory"` | Opening Reminders writes a `claude-code-rules` skill labelled as Haoming's into the friend's `~/.hermes/skills`; if the friend uses Claude Code, their own CLAUDE.md is ingested under his name; every reminder prompt points at it | Derive the dir from `Path.home()`; skip the skill and the prompt line when `~/.claude/CLAUDE.md` is absent |
-| B10 | `plugins/inbox/dashboard/plugin_api.py:193,201-203` | `"You draft email replies for Haoming Chen (UC Berkeley student)…"` | System prompt for draft regeneration | Owner name + optional one-line bio from config |
-| B11 | `plugins/workshop/dashboard/plugin_api.py:209,218,219,451`; `cli.py:49,52,132`; `workshop_core.py:198,504`; `validator/smoke.mjs:181`; `template/backend.py:6`; `template/plugin.backend.js:59` | `"Haoming asked for this in his Hermes Webapp:"`, `call('hello', { name: 'Haoming' })` | Build prompt of every Workshop request; the template line is copied into every generated feature | Owner setting or "the user" |
-| B12 | `plugins/mission-control/dashboard/plugin_api.py:~2246` | `"(Haoming's notes, workers' replies)"` | The one hardcoded name left in the manager brief (the rest uses `$USER`) | `{HUMAN_AUTHOR.title()}` |
-| B13 | `plugins/mission-control/dashboard/plugin_api.py:2015-2030`, `:2103`; UI `desktop/plugin.js:1156-1212` | `"board": "https://macbook-pro-2.tail9e1b2b.ts.net"`, `"ip": "100.79.225.119"`, `self_host = "hermes-cloud"` | The home page probes both owner hosts (6 s timeout each) and shows them as unreachable machines with "Open cloud board" buttons | Build the list from `data/machines.json`, default = this machine from `tailscale status` Self; hide the card with no peers |
-| B14 | `plugins/mission-control/dashboard/plugin_api.py:2843-2867` | `"Sections: Course & staff · …"`, `"midterm", "final", "exam", "hw"`, `"Discord history at {history}"` | Every project brief is framed as a university course with a Discord export | Generic brief (Goal, People, Timeline, Open tasks); mention the history file only when it exists |
-| B15 | `litellm/catalog.toml:49`; `litellm/server/hermes-litellm-tailnet.socket:4` | `[relay] api_base = "http://100.79.225.119:4820"` | In `relay` mode the router's master key is sent to whichever device holds that address on the friend's tailnet. Harmless in `china` mode | No default; require `RELAY_API_BASE` |
+| # | Where | Snippet | Status |
+|---|---|---|---|
+| B1 | `plugins/hub/soul_block.md`, `plugins/hub/sync_soul.py:12` | `working for Haoming`, `hermes-cloud on DigitalOcean…`; `ROOT = Path.home() / ".hermes"` | **Fixed.** `soul_block.md` is now the generic block (what `install/templates/hub-block.md` was) with `{{OWNER_NAME}}`; the owner's text moved unchanged to `~/.hermes/hub/soul_block.md`, which `sync_soul.py` prefers. `sync_soul.py` honors `HERMES_HOME`. The installer calls it (`sync_hub_blocks`) and `hub-block.md` is gone |
+| B2 | `plugins/hub/__init__.py:16` | `"Haoming's global memory across all his Hermes agents (every profile, Mac + cloud)…"` | **Fixed.** Built from `owner_name`, `owner_pronouns`, `hub_scope` |
+| B3 | `plugins/hub/hub_core.py:42`, `:416`, `:584` | `PAPER_SITE = "https://haoming-chen2006.github.io/paper/"`, `"…confirm with Haoming first."` | **Fixed.** `owner_name`; `PAPER_SITE` from the environment or `paper_site`, empty by default |
+| B4 | `plugins/chat/dashboard/plugin_api.py:402,409` | `'Haoming' if m['role'] == 'user'`, `"Haoming's new message:\n"` | **Fixed.** `owner_name`, else `User` |
+| B5 | `plugins/chat/webapp/plugin.js` | `tr('Good morning, Haoming')` ×4 | **Fixed.** `owner_name` comes with `/models`; greeting is "Good morning, {name}" or "Good morning" (and the same in `ZH`). The page keeps the last name in `localStorage` so the first paint is complete |
+| B6 | `plugins/phone/dashboard/app/app.js`, `app/index.html:42` | `'Morning, Haoming'`, `<h1 id="greeting">Hi Haoming</h1>` | **Fixed.** `owner_name` comes with `/status`; same scheme |
+| B7 | `plugins/phone/dashboard/plugin_api.py:426-428` | `STT_VOCAB = "Hermes, Haoming, Kanban, LING 100, …"` | **Fixed.** `voice_vocabulary`; with none, no vocabulary prompt is sent and the Chinese prompt is only the language sentence |
+| B8 | `plugins/reminders/reminders_core.py` | `"also phone Haoming with the call-me skill"`, `'Watch reminder "{name}" for Haoming.'` | **Fixed.** `owner()`: name and pronouns, "the user" / they by default |
+| B9 | `plugins/reminders/reminders_core.py:49`, `:649-662` | `"-Users-haoming"`, `"# Haoming's Claude Code rules and memory"` | **Fixed.** The memory folder is derived from the home path; with neither `~/.claude/CLAUDE.md` nor a memory index no skill is written, jobs do not load it and the prompt line is dropped |
+| B10 | `plugins/inbox/dashboard/plugin_api.py:193,201-203` | `"You draft email replies for Haoming Chen (UC Berkeley student)…"` | **Fixed.** `owner_full_name`, `owner_bio`, `owner_name`, `owner_pronouns` |
+| B11 | `plugins/workshop/…` (9 places) | `"Haoming asked for this in his Hermes Webapp:"`, `call('hello', { name: 'Haoming' })` | **Fixed.** `owner_name()` / `owner_their()`; the templates carry `__OWNER__`, filled in by `scaffold`; the validator takes `--owner` |
+| B12 | `plugins/mission-control/dashboard/plugin_api.py` | `"(Haoming's notes, workers' replies)"` | **Fixed.** `{HUMAN_AUTHOR.title()}`, as the rest of that brief |
+| B13 | `plugins/mission-control/dashboard/plugin_api.py`; UI `desktop/plugin.js:1156-1212` | `"board": "https://macbook-pro-2.tail9e1b2b.ts.net"`, `self_host = "hermes-cloud"` | **Fixed.** `machines` in `portal.yaml`; without it the card shows only the machine the page runs on and probes nothing. The UI needed no change (its `cloud` / `mac` checks are on ids the owner's list still uses) |
+| B14 | `plugins/mission-control/dashboard/plugin_api.py` | `"Sections: Course & staff · …"`, `"Discord history at {history}"` | **Fixed.** Generic brief (Goal, People, Timeline, Done so far, Open tasks); the history export is mentioned only when the file exists. The owner's wording is `project_brief_prompt`. **Left:** the label "Course/project notes:" in `_project_context` (not identifying; changing it changes the owner's prompt) and the file name `discord-history.md` |
+| B15 | `litellm/catalog.toml:49`; `litellm/server/hermes-litellm-tailnet.socket:4` | `[relay] api_base = "http://100.79.225.119:4820"` | **Fixed.** No default: relay mode needs `RELAY_API_BASE` in `.env` or `relay_api_base` in `portal.yaml`, and says so. The socket unit has a `TAILNET_IP` placeholder (the copy already installed on the server is unaffected) |
 
 ## C. Feature silently unavailable or degraded (representative; about 22)
+
+Fixed in the pass: the `~/hermes-portal` path in `hub/memory_llm.py` and in the reminders call
+command and status check (path only); `~/.hermes` → `HERMES_HOME` in `hub/sync_soul.py`,
+`phone` (`_hub_bin`), `mission-control` (skill library label) and
+`scripts/allow-agent-commands.sh`. Everything else here is left: each needs a design decision or
+would change what the owner sees (time zone, model lists, STT default, the Call toggle).
+The `bin/hub`, `bin/workshop`, `hub/cli.py`, `memory_ship.py` and `memory_server.py` uses of
+`~/.hermes` are left on purpose: agents run them with `HERMES_HOME` set to a profile folder, where
+`$HERMES_HOME/hermes-agent` does not exist.
 
 - **Email page (whole plugin).** `plugins/inbox/inbox_core.py:41,104` uses the `google-workspace`
   skill and the owner's Google token. Fresh install: "No digest yet", Run returns 409. Google APIs
@@ -98,6 +135,14 @@ Counts: **A 7 · B 15 · C about 22 · D about 25.**
 
 ## D. Cosmetic, comments, tests (about 25)
 
+Fixed in the pass: the comments in `hub_core.py:1`, mission-control `:1164`,
+`chat/webapp/plugin.js:1308`, `workshop/webapp/plugin.js:5`, `workshop_core.py:65`,
+`phone/dashboard/plugin_api.py:425`, `scripts/allow-agent-commands.sh:2`,
+`chat/dashboard/plugin_api.py:8`. Left: `author:` in the seven `plugin.yaml` (the owner sees it in
+`hermes plugins list`), the schema and prompt examples (they are part of the prompts the owner's
+models get), the UI placeholders, the test file, `deploy-web.sh`, and the comments that describe
+the owner's memory server.
+
 - `plugins/*/plugin.yaml:4` `author: "Haoming (Hermes)"` ×7; shows in `hermes plugins list`.
 - `plugins/hub/tests/memory_eval.py:2` `sys.path.insert(0, "/Users/haoming/.hermes/plugins/hub")`
   plus the owner's session ids and course queries: the test cannot run elsewhere.
@@ -124,15 +169,16 @@ from `~/.hermes/hub/memory.json`, and without it `recall` falls back to the loca
 
 ## The five worst
 
+All five are fixed (see the tables above).
+
 1. **Router service identity** (A1-A3): owner paths in the tracked plist, the label constant in
    `channels.py`, the fixed litellm path in `run.sh`.
-2. **`Path.home() / "hermes-portal"`** (A4, C): one `PORTAL_ROOT` derived from
-   `Path(__file__).resolve()` fixes chat, hub and reminders together.
+2. **`Path.home() / "hermes-portal"`** (A4, C): the repo root derived from
+   `Path(__file__).resolve()` in chat, hub and reminders.
 3. **Profiles assumed to exist** (A5-A7): `assistant`, `phone-manager`, `template-*`, `manager`.
 4. **`hub/soul_block.md` and the hub tool description** (B1, B2): injected into every profile and
    every model call.
-5. **Owner name and machines in runtime prompts and pages** (B4-B14): one owner-name setting plus
-   a machines config removes most of category B.
+5. **Owner name and machines in runtime prompts and pages** (B4-B14): `portal.yaml`.
 
 ## Installer and research notes with sources
 
@@ -180,18 +226,22 @@ These came out of the real run in a temp HOME, after the audit above.
   owner's Mac still has a venv from an older install, so anything written against
   `~/.hermes/hermes-agent/venv/bin/python` works there and fails on a friend's Mac.
   `plugins/hub/bin/hub` and `plugins/workshop/bin/workshop` already fall back correctly (verified:
-  `hub search` answered on the fresh install). `scripts/allow-agent-commands.sh:7` does not: it
-  fails with "no such file". Fix: resolve the interpreter the way `install/lib.sh hermes_python`
-  does (venv if present, else the path on line 2 of `hermes-agent/.hermes/bin/hermes`), and use
-  `$HERMES_HOME`. The README tells friends to read that script before using it.
+  `hub search` answered on the fresh install). `scripts/allow-agent-commands.sh:7` did not: it
+  failed with "no such file". **Fixed:** it resolves the interpreter the way
+  `install/lib.sh hermes_python` does (venv if present, else the path on line 2 of
+  `hermes-agent/.hermes/bin/hermes`), loads `hermes_bootstrap` when there is no venv, and uses
+  `$HERMES_HOME`. Run against a temporary home both ways (with the venv, and with it hidden).
 - **The phone plugin hides Hermes's sign-in prompt.** `plugins/phone` registers a dashboard auth
   provider named `phone-siri`. Hermes's `_maybe_setup_dashboard_auth_interactively` returns
   silently when any provider is registered, so on a machine with the phone plugin enabled Hermes
   never offers to set a password (seen in the test: the prompt returned without asking until the
   provider list was emptied). The installer works around it in `stage_signin` by calling the same Hermes
   prompt with the provider list emptied for that one process (it runs only when no password hash
-  exists). A cleaner fix belongs in the phone plugin: register `phone-siri` only when a
-  `dashboard.basic_auth.password_hash` is already set.
+  exists). **Fixed in the plugin:** `phone-siri` is registered only when
+  `dashboard.basic_auth` has a username and a password (hash), at start and again when the Siri
+  setup page is opened, so no restart is needed after the password is set. The installer's
+  workaround is still there and is now redundant; it can go once this has run on a real fresh
+  install.
 - **`litellm/.env.example` is not needed by the installer.** When it is absent the installer
   writes `litellm/.env` itself with only `LITELLM_MASTER_KEY` (and `LITELLM_LOCAL_MODEL_COST_MAP`
   in `cn` mode); provider keys are added by `channels.py add`. If `channels.py sync` later

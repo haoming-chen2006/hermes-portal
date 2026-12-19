@@ -12,6 +12,7 @@ const argv = Object.fromEntries(
   process.argv.slice(2).reduce((acc, v, i, a) => (v.startsWith('--') ? [...acc, [v.slice(2), a[i + 1]]] : acc), [])
 )
 const { dir, slug, out, python, runner } = argv
+const owner = argv.owner || 'the user'
 const pluginId = `ws-${slug}`
 const errors = []
 const warnings = []
@@ -178,7 +179,7 @@ try {
 
   const contribs = loaded.contributions
   const visibleAreas = ['routes', 'sidebar.nav', 'statusBar.left', 'statusBar.right', 'palette', 'panes', 'titleBar.left', 'titleBar.center', 'titleBar.right', 'workspace.pageHeader', 'chat.empty']
-  if (!contribs.some(c => visibleAreas.includes(c.area))) errors.push('the feature registers nothing Haoming can see (no route/sidebar/status bar/palette/pane)')
+  if (!contribs.some(c => visibleAreas.includes(c.area))) errors.push(`the feature registers nothing ${owner} can see (no route/sidebar/status bar/palette/pane)`)
   const routes = new Set(contribs.filter(c => c.area === 'routes').map(c => c.data && c.data.path))
   for (const nav of contribs.filter(c => c.area === 'sidebar.nav')) {
     if (!nav.data || !nav.data.path || !nav.data.label) errors.push(`sidebar row ${nav.id} needs data.path and data.label`)

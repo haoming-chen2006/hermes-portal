@@ -33,7 +33,7 @@ Underneath: Hermes Agent pinned at one commit, eight plugins from this repo link
    xcode-select --install
    ```
 
-2. Get the code into `~/hermes-portal`. The plugins expect that exact path; if you clone elsewhere the installer creates `~/hermes-portal` as a link to your checkout.
+2. Get the code. This guide uses `~/hermes-portal`; the plugins find the repo from their own location, so another folder works too (use that path in the commands below).
 
    ```sh
    git clone https://github.com/haoming-chen2006/hermes-portal.git ~/hermes-portal
@@ -87,9 +87,9 @@ Stages, in order: `prereqs hermes plugins router config profiles skills language
 | prereqs | Homebrew, git, uv, node, Tailscale app. With `--mirror cn` it writes four `HOMEBREW_*` lines to `~/.zprofile` | Delete those lines |
 | hermes | Runs the official Hermes installer at commit `2dbeda872f` (v0.22.6 + 432 commits) into `~/.hermes` | `hermes uninstall` |
 | plugins | Symlinks `~/.hermes/plugins/<name>` and `~/.hermes/desktop-plugins/<name>` into this repo, runs `hermes plugins enable` | `hermes plugins disable <name>`, remove the links |
-| router | `uv tool install 'litellm[proxy]==1.112.1'`, creates `litellm/.env` (mode 600) with a fresh router key, writes a launchd job to `~/Library/LaunchAgents` | `launchctl bootout gui/$(id -u)/io.github.haoming.hermes-litellm` and delete the plist |
+| router | `uv tool install 'litellm[proxy]==1.112.1'`, creates `litellm/.env` (mode 600) with a fresh router key, writes a launchd job to `~/Library/LaunchAgents` | `launchctl bootout gui/$(id -u)/io.github.$(id -un).hermes-litellm` and delete that plist (the job is named after your macOS user) |
 | config | `hermes config set` for the model provider (local router) and the Webapp; installs the Hermes gateway as a login service | `hermes gateway uninstall` |
-| profiles | `hermes profile create` for assistant, manager, phone-manager, template-manager, template-worker, team-worker-1..N, team-reviewer | `hermes profile delete <name>` |
+| profiles | Writes `~/.hermes/portal.yaml` with your name (never overwritten once it exists), then `hermes profile create` for assistant, manager, phone-manager, template-manager, template-worker, team-worker-1..N, team-reviewer | `hermes profile delete <name>` |
 | skills | Copies `skills/` into `~/.hermes/skills`. A skill you edited is kept and reported | Backups are under `~/.hermes/backups/` |
 | language | `hermes config set display.language` for the default profile and every profile | Run again with `--lang en` |
 | region | `uv run channels.py mode china` in `litellm/` | `uv run channels.py mode home` |
@@ -162,10 +162,10 @@ hermes gateway restart
 On a second machine:
 
 - **Email page and Google features.** The Email plugin reads Gmail through the Google account configured in Hermes. The owner's account is not on your machine and should not be. With your own Google account it works outside mainland China only.
-- **The owner's shortcuts and machines.** `go/…` links belong to the owner's tailnet and are not installed (`golink/` is left alone). Mission Control's machine panel still lists the owner's computers and will show them as offline.
+- **The owner's shortcuts and machines.** `go/…` links belong to the owner's tailnet and are not installed (`golink/` is left alone). Mission Control's machine panel lists only the Mac it runs on until you add your own machines to `~/.hermes/portal.yaml`.
 - **Phone calls from reminders, the paper notebook, Discord delivery.** These need the owner's Twilio number, private notes site and Discord bot. The skills behind them are not installed, so a reminder set to "call me" reports that the call was not placed.
 - **Claude Max in the model picker.** Mission Control offers a "Claude Max subscription" model that uses the owner's Claude login. Choose `auto` instead.
-- **Your name in a few places.** Some greetings and prompts still say "Haoming". They are listed in [install/PORTABILITY.md](install/PORTABILITY.md) for the owner to fix.
+- **The owner's name in two leftovers.** `hermes plugins list` shows the plugin author as "Haoming (Hermes)", and a few examples inside tool descriptions mention his courses. Greetings and everything the agents are told about you use the name in `~/.hermes/portal.yaml`, which the installer writes; that file also holds your machine list and voice vocabulary (keys are explained in [install/templates/portal.yaml.example](install/templates/portal.yaml.example); run `hermes gateway restart` after editing). What is left is listed in [install/PORTABILITY.md](install/PORTABILITY.md).
 
 In mainland China:
 

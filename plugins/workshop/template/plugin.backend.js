@@ -56,7 +56,7 @@ function Page() {
 
   const load = useCallback(() => {
     setState(s => ({ ...s, loading: true, error: null }))
-    call('hello', { name: 'Haoming' })
+    call('hello', { name: '__OWNER__' })
       .then(data => setState({ loading: false, data, error: null }))
       .catch(err => setState({ loading: false, data: null, error: String(err?.message || err) }))
   }, [])

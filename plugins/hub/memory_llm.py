@@ -28,7 +28,9 @@ def _key() -> str:
         return _KEY
     k = os.environ.get("LITELLM_MASTER_KEY", "")
     if not k:
-        env = Path.home() / "hermes-portal" / "litellm" / ".env"
+        env = Path(__file__).resolve().parents[2] / "litellm" / ".env"  # this repo, through the plugin link
+        if not env.exists():
+            env = Path.home() / "hermes-portal" / "litellm" / ".env"
         try:
             for line in env.read_text().splitlines():
                 if line.startswith("LITELLM_MASTER_KEY="):

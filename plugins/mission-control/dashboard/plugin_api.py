@@ -358,6 +358,11 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _portal_settings() -> dict[str, Any]:
+    """Owner settings from <Hermes root>/portal.yaml (install/templates/portal.yaml.example)."""
+    return _load_yaml(_profiles_root() / "portal.yaml")
+
+
 def _reply_language_line() -> str:
     """'' for English; an instruction line when display.language is Chinese."""
     display = _load_yaml(_profiles_root() / "config.yaml").get("display")
@@ -1080,12 +1085,19 @@ def onboard_worker(payload: WorkerCreate) -> dict[str, Any]:
         raise HTTPException(
             status_code=409, detail=f"A profile named {name!r} already exists."
         )
-    template = (payload.template or "").strip() or _default_template()
-    if not template or template == ORCHESTRATOR or not _profile_exists(template):
+    # No template-* or wired worker yet (a fresh install): clone Hermes's built-in default profile.
+    template = (
+        (payload.template or "").strip() or _default_template() or ORCHESTRATOR
+    )
+    if not _profile_exists(template):
         raise HTTPException(
             status_code=400, detail="No worker profile to clone the setup from."
         )
-    template_dir = _profiles_root() / "profiles" / template
+    template_dir = (
+        _profiles_root()
+        if template == ORCHESTRATOR
+        else _profiles_root() / "profiles" / template
+    )
     template_cfg = _load_yaml(template_dir / "config.yaml")
 
     soul = (
@@ -1161,7 +1173,7 @@ def set_preload(name: str, payload: PreloadBody) -> dict[str, Any]:
 # --- model provider toggle ---------------------------------------------------------
 #
 # Three routes a bot can run on, all existing providers: the LiteLLM auto-router OpenAI-first
-# ("auto") or Claude-API-first ("auto-claude"), or Haoming's Claude Max subscription through the
+# ("auto") or Claude-API-first ("auto-claude"), or the owner's Claude Max subscription through the
 # official Claude Code CLI (no per-token cost; subscription rate limits apply).
 
 PROVIDER_CHOICES: dict[str, dict[str, str]] = {
@@ -1931,7 +1943,7 @@ def _library_dirs() -> list[tuple[Path, str]]:
     cfg = _load_yaml(cfg_dir / "config.yaml")
     dirs = [(cfg_dir / "skills", "Hermes built-in")]
     labels = {
-        str(Path.home() / ".hermes/skills"): "Hermes library",
+        str(_profiles_root() / "skills"): "Hermes library",
         str(Path.home() / ".grok/skills"): "Grok",
         str(Path.home() / ".grok/bundled/skills"): "Grok bundled",
     }
@@ -2011,24 +2023,20 @@ def skill_library() -> dict[str, Any]:
 
 # --- always-on machines ----------------------------------------------------------
 
-MACHINES = (
-    {
-        "id": "mac",
-        "label": "MacBook Pro",
-        "host": "macbook-pro-2",
-        "provider": "Mac",
-        "board": "https://macbook-pro-2.tail9e1b2b.ts.net",
-    },
-    {
-        "id": "cloud",
-        "label": "hermes-cloud",
-        "host": "hermes-cloud",
-        "provider": "DigitalOcean",
-        "ip": "100.79.225.119",
-        "board": "https://hermes-cloud.tail9e1b2b.ts.net",
-    },
-)
 _SERVER_CACHE_SECONDS = 20.0
+
+
+def _configured_machines() -> list[dict[str, Any]]:
+    """``machines`` in portal.yaml: the always-on computers the home page lists and probes. Each
+    has ``id``, ``label``, ``host`` (its Tailscale machine name), ``provider`` and ``board`` (the
+    URL of its Webapp); ``ip`` is shown until Tailscale reports one, and ``platform`` (e.g. Linux)
+    tells a machine without Tailscale which entry it is."""
+    machines = _portal_settings().get("machines")
+    return [
+        dict(m)
+        for m in (machines if isinstance(machines, list) else [])
+        if isinstance(m, dict) and m.get("id") and m.get("host") and m.get("board")
+    ]
 
 
 def _tailscale_status() -> dict[str, Any] | None:
@@ -2096,13 +2104,35 @@ def servers() -> dict[str, Any]:
         for peer in (status.get("Peer") or {}).values():
             peers[_host_label(peer.get("DNSName", ""))] = peer
     hostname = socket.gethostname()
+    configured = _configured_machines()
     if not self_host:
         low = hostname.lower()
-        self_host = next((m["host"] for m in MACHINES if m["host"] in low), "")
-        if not self_host and platform.system() == "Linux":
-            self_host = "hermes-cloud"
+        self_host = next((m["host"] for m in configured if m["host"] in low), "")
+        if not self_host:
+            self_host = next(
+                (
+                    m["host"]
+                    for m in configured
+                    if m.get("platform") == platform.system()
+                ),
+                "",
+            )
+    if not configured:  # no list: only this machine, which needs no probe
+        short = hostname.split(".", 1)[0]
+        self_host = self_host or short.lower()
+        system = platform.system()
+        configured = [
+            {
+                "id": "self",
+                "label": short,
+                "host": self_host,
+                "provider": "Mac" if system == "Darwin" else system,
+                "board": "",
+            }
+        ]
     machines = []
-    for m in MACHINES:
+    for m in configured:
+        m = {k: v for k, v in m.items() if k != "platform"}
         entry: dict[str, Any] = {**m, "is_self": m["host"] == self_host}
         peer = peers.get(m["host"])
         if peer:
@@ -2113,7 +2143,7 @@ def servers() -> dict[str, Any]:
         if entry["is_self"]:
             entry.update(online=True, http=None, latency_ms=None, error=None)
         else:
-            code, latency, error = _probe(m["board"] + "/")
+            code, latency, error = _probe(str(m["board"]).rstrip("/") + "/")
             entry.update(
                 tailnet_online=bool(peer.get("Online")) if peer else None,
                 http=code,
@@ -2243,7 +2273,7 @@ How to delegate (terminal tool):
   hermes kanban --board {board} create "<concrete sub-goal>" --assignee <worker> --tenant {tag} --created-by {me} --body "<brief>" --json
 The worker sees only the card, so the body is a full brief: Goal · Context (folder, brief path, files, ids from `hub`) · Inputs (exact URLs/paths) · Deliverable (format, where) · Done when · Hand back (verified links/paths, short summary, blockers).
 Create one card per worker that has a part to play, in parallel; if one needs another's output, add `--parent <id>` so it starts after and receives that handoff. Then reply briefly: who is doing what, with card ids.
-The Team thread tab shows comments on these cards (Haoming's notes, workers' replies); each worker's tab shows its full session. Use the `hub` tool (global memory: all sessions, email, paper, schedule, artifacts) for context outside this chat.
+The Team thread tab shows comments on these cards ({HUMAN_AUTHOR.title()}'s notes, workers' replies); each worker's tab shows its full session. Use the `hub` tool (global memory: all sessions, email, paper, schedule, artifacts) for context outside this chat.
 Do not wait or poll for results — Hermes sends you the finished cards' handoffs automatically. When it does, write the answer for {HUMAN_AUTHOR.title()}: lead with the result, credit the workers, and flag anything blocked or missing.
 Check status if asked: `hermes kanban --board {board} list --tenant {tag}` and `hermes kanban --board {board} show <id>`.
 Answer quick questions yourself without delegating. Never claim a result before its card is done, and copy links/ids from handoffs exactly.
@@ -2858,13 +2888,33 @@ def _project_context(chat: dict[str, Any]) -> str:
 
 
 BRIEF_PROMPT = """Set up this project: write `{brief}` (markdown, about one page).
-Build it from the notes in {folder} (README.md / index.md and the files they point to) and from the
-Discord history at {history}. The history is large: do not read it whole — search it (rg/grep for
-"due", "deadline", "midterm", "final", "exam", "project", "hw", "homework", "lab", "quiz",
-"office hours", "announcement"; look at the most recent part with tail) and read only matches.
-Sections: Course & staff · Schedule & logistics · Upcoming deadlines (dated, soonest first; mark
-anything past as done) · Key topics so far · Open tasks for {human} · Where things live (paths).
+Build it from the notes in {folder} (README.md / index.md and the files they point to).{history_note}
+Sections: Goal · People · Timeline and upcoming deadlines (dated, soonest first; mark anything past
+as done) · What has been done so far · Open tasks for {human} · Where things live (paths).
 Do this yourself — no crew cards. Then reply with a 5-line summary of the brief."""
+BRIEF_HISTORY_NOTE = """
+There is also a chat history export at {history}. It is large: do not read it whole — search it
+(rg/grep for "due", "deadline", "todo", "decided", "blocked"; look at the most recent part with
+tail) and read only matches."""
+
+
+def _brief_prompt(brief: Path, folder: str) -> str:
+    """The project-brief request. ``project_brief_prompt`` in portal.yaml replaces the generic one
+    (same fields: {brief} {folder} {history} {human})."""
+    history = Path(folder) / "_hermes" / "discord-history.md"
+    human = HUMAN_AUTHOR.title()
+    own = _portal_settings().get("project_brief_prompt")
+    if isinstance(own, str) and own.strip():
+        try:
+            return own.format(brief=brief, folder=folder, history=history, human=human)
+        except (KeyError, IndexError, ValueError):
+            log.warning(
+                "mission-control: project_brief_prompt in portal.yaml has an unknown field"
+            )
+    note = BRIEF_HISTORY_NOTE.format(history=history) if history.is_file() else ""
+    return BRIEF_PROMPT.format(
+        brief=brief, folder=folder, history_note=note, human=human
+    )
 
 
 @router.get("/projects")
@@ -2919,12 +2969,7 @@ def project_brief(slug: str, force: bool = Query(False)) -> dict[str, Any]:
     if brief.is_file() and not force:
         return {"ok": True, "exists": True, "path": str(brief)}
     chat = _project_chat(slug)
-    text = BRIEF_PROMPT.format(
-        brief=brief,
-        folder=folder,
-        history=Path(folder) / "_hermes" / "discord-history.md",
-        human=HUMAN_AUTHOR.title(),
-    )
+    text = _brief_prompt(brief, folder)
     _append_entry(chat["id"], {"kind": "user", "author": HUMAN_AUTHOR, "text": text})
     prompt = text if chat.get("session_id") else _manager_brief(chat) + text
     _enqueue(chat["id"], prompt + _reply_language_line(), "user")

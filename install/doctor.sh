@@ -121,7 +121,7 @@ elif [ "$ROUTER_UP" = true ] && [ -f "$ENV_FILE" ]; then
     if [ -n "$model" ] && contains "$reply" '"choices"'; then pass "model route" "auto answered (model: $model)"
     else
         err="$(printf '%s' "$reply" | json_get error.message | head -1 | cut -c1-140 || true)"
-        fail "model route" "auto did not answer / 模型没有回应: ${err:-no reply} (add a key: cd ~/hermes-portal/litellm && uv run channels.py add <provider>)"
+        fail "model route" "auto did not answer / 模型没有回应: ${err:-no reply} (add a key: cd $PORTAL/litellm && uv run channels.py add <provider>)"
     fi
 else
     fail "model route" "not tested: router down"

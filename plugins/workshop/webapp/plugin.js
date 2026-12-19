@@ -2,7 +2,7 @@
  * Workshop — agent-built features for the Hermes Webapp.
  *
  * Runtime ESM plugin (no build step): loaded from ~/.hermes/desktop-plugins/workshop/plugin.js, which
- * links to this file. The page lets Haoming ask an agent to build a feature (a `builder-worker` turn
+ * links to this file. The page lets the owner ask an agent to build a feature (a `builder-worker` turn
  * run by the backend), watch the build, and manage what agents built: on/off, roll back, history,
  * delete. Features themselves are separate disk plugins (ws-<slug>) published by the `workshop` CLI;
  * this plugin also exposes window.hermesWorkshop so their UIs can reach their backend actions.

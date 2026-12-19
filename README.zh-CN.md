@@ -33,7 +33,7 @@ English: [README.md](README.md)。第一次装、想照着一步步做的，直�
    xcode-select --install
    ```
 
-2. 把代码放到 `~/hermes-portal`。插件认这个固定位置；放在别处的话，安装脚本会在 `~/hermes-portal` 建一个指过去的链接。
+2. 下载代码。本文都用 `~/hermes-portal` 这个位置；插件会从自己所在的位置找到仓库，所以放在别的文件夹也可以（下面的命令换成你的路径）。
 
    ```sh
    git clone https://github.com/haoming-chen2006/hermes-portal.git ~/hermes-portal
@@ -87,9 +87,9 @@ English: [README.md](README.md)。第一次装、想照着一步步做的，直�
 | prereqs | 装 Homebrew、git、uv、node、Tailscale。`--mirror cn` 时往 `~/.zprofile` 写四行 `HOMEBREW_*` | 删掉那几行 |
 | hermes | 用官方安装脚本把 Hermes 装到 `~/.hermes`，版本固定在提交 `2dbeda872f`（v0.22.6 之后第 432 个提交） | `hermes uninstall` |
 | plugins | 把 `~/.hermes/plugins/<名字>` 和 `~/.hermes/desktop-plugins/<名字>` 链接到本仓库，并 `hermes plugins enable` | `hermes plugins disable <名字>`，再删链接 |
-| router | `uv tool install 'litellm[proxy]==1.112.1'`；生成 `litellm/.env`（权限 600，含一把新的路由密钥）；在 `~/Library/LaunchAgents` 写一个开机自启任务 | `launchctl bootout gui/$(id -u)/io.github.haoming.hermes-litellm`，再删 plist |
+| router | `uv tool install 'litellm[proxy]==1.112.1'`；生成 `litellm/.env`（权限 600，含一把新的路由密钥）；在 `~/Library/LaunchAgents` 写一个开机自启任务 | `launchctl bootout gui/$(id -u)/io.github.$(id -un).hermes-litellm`，再删那个 plist（任务名里带的是你的 macOS 用户名） |
 | config | 用 `hermes config set` 把模型指向本机路由、打开 Webapp；把 Hermes 网关装成登录后自启 | `hermes gateway uninstall` |
-| profiles | `hermes profile create` 建 assistant、manager、phone-manager、template-manager、template-worker、team-worker-1..N、team-reviewer | `hermes profile delete <名字>` |
+| profiles | 把你的称呼写进 `~/.hermes/portal.yaml`（文件已存在就不动），再用 `hermes profile create` 建 assistant、manager、phone-manager、template-manager、template-worker、team-worker-1..N、team-reviewer | `hermes profile delete <名字>` |
 | skills | 把 `skills/` 装进 `~/.hermes/skills`；你改过的技能保留原样并提示 | 备份在 `~/.hermes/backups/` |
 | language | 给默认档案和每个助手档案设 `display.language` | 用 `--lang en` 重跑 |
 | region | 在 `litellm/` 里执行 `uv run channels.py mode china` | `uv run channels.py mode home` |
@@ -162,10 +162,10 @@ hermes gateway restart
 换一台机器就用不了的：
 
 - **邮件页和 Google 相关功能。** 邮件插件通过 Hermes 里配置的 Google 账号读 Gmail。仓库主人的账号不在你的机器上，也不该在。换成你自己的 Google 账号，也只有在境外才能用。
-- **仓库主人的快捷链接和机器。** `go/…` 链接属于他自己的 tailnet，没有安装（`golink/` 目录没有动）。项目看板里的“机器”面板仍然列着他的电脑，会显示离线。
+- **仓库主人的快捷链接和机器。** `go/…` 链接属于他自己的 tailnet，没有安装（`golink/` 目录没有动）。项目看板里的“机器”面板只显示当前这台 Mac；想加上自己的其他机器，写进 `~/.hermes/portal.yaml`。
 - **提醒里的打电话、论文笔记、Discord 推送。** 分别依赖他的 Twilio 号码、私人笔记站和 Discord 机器人，对应的技能没有安装。提醒里选了“打电话”，报告里会写明没有拨出。
 - **模型选择里的 Claude Max。** 项目看板里有一个“Claude Max 订阅”选项，用的是他本人的 Claude 登录。请选 `auto`。
-- **个别地方的称呼。** 有些问候语和提示词里还写着“Haoming”，已经列在 [install/PORTABILITY.md](install/PORTABILITY.md) 里等他修。
+- **两处还留着仓库主人的名字。** `hermes plugins list` 里插件作者一栏写的是“Haoming (Hermes)”，工具说明里有几个例子提到他的课程。问候语和助手对你的称呼都用 `~/.hermes/portal.yaml` 里的名字，这个文件由安装脚本生成，里面还可以写你的机器列表和语音词表（每一项的含义见 [install/templates/portal.yaml.example](install/templates/portal.yaml.example)；改完执行 `hermes gateway restart`）。还没改的地方列在 [install/PORTABILITY.md](install/PORTABILITY.md)。
 
 在国内用不了的：
 

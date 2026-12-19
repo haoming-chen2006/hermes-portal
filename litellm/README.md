@@ -9,7 +9,7 @@ A LiteLLM proxy on `127.0.0.1:4820` that every Hermes profile and plugin calls a
 | `config.yaml` | Generated, tracked: home mode with only OpenAI and Anthropic. What runs when nothing else has been set up. |
 | `var/config.yaml` | Generated, untracked: the config that is actually live on this machine (mode + the providers that have a key). |
 | `.env` | Secrets, mode 600, never committed. `.env.example` lists every variable name. |
-| `run.sh`, `*.plist` | Launcher and launchd job (`io.github.haoming.hermes-litellm`). |
+| `run.sh` | Launcher. The launchd job is rendered by `install/install.sh` from `install/templates/launchd/hermes-litellm.plist.template` as `io.github.<user>.hermes-litellm`; `channels.py` finds the job by the `run.sh` it starts, or by `HERMES_LITELLM_LABEL`. |
 | `server/` | The two systemd user units that expose the San Francisco router to the tailnet. |
 
 ## The three commands
@@ -42,11 +42,11 @@ Roles are LiteLLM `model_group_alias` entries, so they follow the mode. In china
 
 - **home**: today's behaviour. OpenAI and Anthropic are called directly.
 - **china**: for a machine that cannot reach OpenAI or Anthropic. `auto` resolves to the primary Chinese (or local) provider, so no profile needs editing. Needs at least one provider added. OpenRouter is left out of this mode because it is not reliably reachable from the mainland.
-- **relay**: for the owner's MacBook inside China. Routing still happens locally with the same tiers as home, but every OpenAI/Anthropic call (chat, TTS, STT) is forwarded to the San Francisco router at `http://100.79.225.119:4820` over Tailscale, which holds the real vendor keys. Needs Tailscale up; nothing else changes.
+- **relay**: for the owner's MacBook inside China. Routing still happens locally with the same tiers as home, but every OpenAI/Anthropic call (chat, TTS, STT) is forwarded over Tailscale to a second router that holds the real vendor keys (the owner's is in San Francisco). Its address has no default: set `RELAY_API_BASE` in `.env`, or `relay_api_base` in `~/.hermes/portal.yaml`. Needs Tailscale up; nothing else changes.
 
-Relay authenticates with the server's `LITELLM_MASTER_KEY`. Today both machines have the same master key, and `run.sh` reuses the local one, so there is nothing to set. If the keys ever diverge, put the server's value in `RELAY_API_KEY` in `.env`. `RELAY_API_BASE` overrides the address.
+Relay authenticates with the server's `LITELLM_MASTER_KEY`. Today both machines have the same master key, and `run.sh` reuses the local one, so there is nothing to set. If the keys ever diverge, put the server's value in `RELAY_API_KEY` in `.env`. `RELAY_API_BASE` in `.env` wins over `relay_api_base` in `portal.yaml`.
 
-Server side (already done): `server/hermes-litellm-tailnet.socket` listens on the Tailscale address only and `systemd-socket-proxyd` forwards to the loopback LiteLLM, which itself is unchanged. Install on a new server with:
+Server side (already done): `server/hermes-litellm-tailnet.socket` listens on the Tailscale address only (put the server's own address in place of `TAILNET_IP` first) and `systemd-socket-proxyd` forwards to the loopback LiteLLM, which itself is unchanged. Install on a new server with:
 
 ```sh
 cp server/hermes-litellm-tailnet.* ~/.config/systemd/user/

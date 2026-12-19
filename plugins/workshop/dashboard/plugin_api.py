@@ -205,8 +205,10 @@ def _clean_env(job_id: str) -> dict[str, str]:
 
 
 def _prompt(job: dict[str, Any]) -> str:
+    owner = core.owner_name() or "the user"
+    asked = f"{owner[:1].upper()}{owner[1:]} asked for this in {core.owner_their()}"
     return f"""[Hermes Workshop · build request · job {job["id"]} · from {job["source"]}]
-Haoming asked for this in his Hermes Webapp:
+{asked} Hermes Webapp:
 
 \"\"\"{job["request"]}\"\"\"
 
@@ -215,8 +217,8 @@ exactly: `workshop new <slug> ... --job {job["id"]}`, write the files, `workshop
 passes, `workshop enable`. Use `workshop list` first: if a feature already covers this, update that
 one instead of adding a near-duplicate.
 Stop and ask instead of building if the request is unclear, needs secrets, would send email or
-messages, post anything publicly, spend money, delete data, or call a host Haoming hasn't approved.
-Finish with 2-4 plain sentences for Haoming: what you built, exactly where the button is, and how to
+messages, post anything publicly, spend money, delete data, or call a host {owner} hasn't approved.
+Finish with 2-4 plain sentences for {owner}: what you built, exactly where the button is, and how to
 use it. Never claim it is live unless `workshop enable` returned "ok": true.
 """
 
@@ -448,7 +450,7 @@ def job_stop(job_id: str) -> dict[str, Any]:
         _update_job(
             job_id,
             status="error",
-            error="stopped by Haoming",
+            error=f"stopped by {core.owner_name() or 'the user'}",
             finished_at=int(time.time()),
         )
     return {"ok": True, "result": stopped}

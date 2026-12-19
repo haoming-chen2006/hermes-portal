@@ -5,7 +5,7 @@ Each reply is a turn of the full Hermes agent profile ``assistant``
 web + real browser, computer use, files/terminal, cron jobs, the ``hub`` memory of every past
 conversation, artifacts. The model picker passes ``-m <model>`` through the LiteLLM router
 (``auto`` = the router's complexity pick). Titles still come straight from LiteLLM; its master key
-is read here from ~/hermes-portal/litellm/.env and never leaves the server.
+is read here from litellm/.env in this repo and never leaves the server.
 
 Generation runs in a background thread per reply ("run") so it survives page reloads and
 navigation. The page streams a run by long-polling ``GET /runs/{id}?c=<chars>&r=<chars>``: the
@@ -41,7 +41,12 @@ log = logging.getLogger(__name__)
 
 PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 CONV_DIR = PLUGIN_ROOT / "data" / "conversations"
-ENV_PATH = Path.home() / "hermes-portal" / "litellm" / ".env"
+# The plugin is linked into Hermes from this repo; resolve() follows the link back to it. A plugin
+# folder that was copied instead of linked falls back to the usual checkout location.
+PORTAL_ROOT = Path(os.environ.get("HERMES_PORTAL_ROOT") or Path(__file__).resolve().parents[3])
+if not (PORTAL_ROOT / "litellm").is_dir():
+    PORTAL_ROOT = Path.home() / "hermes-portal"
+ENV_PATH = PORTAL_ROOT / "litellm" / ".env"
 ROUTER_URL = os.environ.get("HERMES_CHAT_ROUTER_URL", "http://127.0.0.1:4820/v1")
 DEFAULT_MODEL = "auto"
 TITLE_MODELS = ("gpt-6-luna", "claude-haiku-5-5")
@@ -96,8 +101,32 @@ def _master_key() -> str:
                 key = value.strip().strip("'\"")
                 break
     if not key:
-        raise HTTPException(status_code=503, detail="LITELLM_MASTER_KEY is not set in ~/hermes-portal/litellm/.env.")
+        where = str(ENV_PATH).replace(str(Path.home()), "~", 1)
+        raise HTTPException(status_code=503, detail=f"LITELLM_MASTER_KEY is not set in {where}.")
     return key
+
+
+def _hermes_root() -> Path:
+    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    return home.parent.parent if home.parent.name == "profiles" else home
+
+
+def _owner_name() -> str:
+    """``owner_name`` from <Hermes root>/portal.yaml (install/templates/portal.yaml.example); '' when unset."""
+    try:
+        import hermes_yaml as yaml
+
+        data = yaml.safe_load((_hermes_root() / "portal.yaml").read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001 - a missing or broken settings file means "no name"
+        return ""
+    return str(data.get("owner_name") or "").strip() if isinstance(data, dict) else ""
+
+
+def _agent_profile() -> str:
+    """The profile that answers: ``assistant`` (or HERMES_CHAT_PROFILE), else Hermes's built-in default."""
+    if (_hermes_root() / "profiles" / AGENT_PROFILE / "config.yaml").is_file():
+        return AGENT_PROFILE
+    return "default"
 
 
 def _headers() -> dict[str, str]:
@@ -283,7 +312,7 @@ class Run:
         _mutate(self.conv_id, apply)
 
     def _run(self) -> None:
-        args = [_hermes(), "-p", AGENT_PROFILE, "chat", "--query-file", "-", "--format", "stream-json"]
+        args = [_hermes(), "-p", _agent_profile(), "chat", "--query-file", "-", "--format", "stream-json"]
         if self.model and self.model not in ("auto", "agent"):
             args += ["-m", self.model]
         if self.resume:
@@ -398,15 +427,16 @@ def _agent_turn(conv: dict[str, Any]) -> tuple[str, str | None]:
         return last_user, None
     lines = []
     total = 0
+    who = _owner_name() or "User"
     for m in reversed(prior):
-        chunk = f"{'Haoming' if m['role'] == 'user' else 'You'}: {m['content']}"
+        chunk = f"{who if m['role'] == 'user' else 'You'}: {m['content']}"
         total += len(chunk)
         if total > 60_000:
             break
         lines.append(chunk)
     transcript = "\n\n".join(reversed(lines))
     return (
-        "Earlier in this chat (for context):\n\n" + transcript + "\n\n---\nHaoming's new message:\n" + last_user,
+        "Earlier in this chat (for context):\n\n" + transcript + f"\n\n---\n{who}'s new message:\n" + last_user,
         None,
     )
 
@@ -556,7 +586,7 @@ def get_models() -> dict[str, Any]:
     global _models_cache
     stamp, cached = _models_cache
     if cached and time.monotonic() - stamp < 120:
-        return {"models": cached, "default": DEFAULT_MODEL}
+        return {"models": cached, "default": DEFAULT_MODEL, "owner_name": _owner_name()}
     try:
         resp = httpx.get(f"{ROUTER_URL}/models", headers=_headers(), timeout=10.0)
         resp.raise_for_status()
@@ -565,7 +595,7 @@ def get_models() -> dict[str, Any]:
         raise
     except Exception as exc:
         if cached:
-            return {"models": cached, "default": DEFAULT_MODEL, "stale": True}
+            return {"models": cached, "default": DEFAULT_MODEL, "stale": True, "owner_name": _owner_name()}
         raise HTTPException(status_code=502, detail=f"Could not reach the LiteLLM router: {exc}") from exc
     if DEFAULT_MODEL in ids:
         ids.remove(DEFAULT_MODEL)
@@ -578,7 +608,7 @@ def get_models() -> dict[str, Any]:
             {"id": mid, "label": label, "description": desc, "vendor": "router" if mid == DEFAULT_MODEL else vendor}
         )
     _models_cache = (time.monotonic(), models)
-    return {"models": models, "default": DEFAULT_MODEL}
+    return {"models": models, "default": DEFAULT_MODEL, "owner_name": _owner_name()}
 
 
 @router.get("/conversations")

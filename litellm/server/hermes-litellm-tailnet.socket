@@ -1,7 +1,8 @@
 [Unit]
 Description=Tailnet-only listener for the LiteLLM router (relay mode)
 [Socket]
-ListenStream=100.79.225.119:4820
+# Replace TAILNET_IP with this server's own Tailscale address (`tailscale ip -4`) before installing.
+ListenStream=TAILNET_IP:4820
 FreeBind=true
 [Install]
 WantedBy=sockets.target

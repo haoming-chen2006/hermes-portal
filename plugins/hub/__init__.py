@@ -10,10 +10,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import hub_core
 
+# owner_name, owner_pronouns ("he/him/his") and hub_scope (where the agents run) from portal.yaml.
+_PRONOUNS = [w.strip().lower() for w in str(hub_core.SETTINGS.get("owner_pronouns") or "").split("/")]
+_THEIR = _PRONOUNS[2] if len(_PRONOUNS) == 3 and _PRONOUNS[2] else "their"
+_SCOPE = str(hub_core.SETTINGS.get("hub_scope") or "").strip()
+
 SCHEMA = {
     "name": "hub",
     "description": (
-        "Haoming's global memory across all his Hermes agents (every profile, Mac + cloud). Two layers: "
+        (f"{hub_core.OWNER}'s" if hub_core.OWNER else "The user's")
+        + f" global memory across all {_THEIR} Hermes agents (every profile{', ' + _SCOPE if _SCOPE else ''}). Two layers: "
         "action=recall — long-term memory: semantic+keyword search over summaries of every past conversation "
         "(sessions incl. compacted parts, project chats, Chat page, cron runs); pass a natural-language query "
         "(+ optional since/until like '30d' or '2026-11-01', profile, project) → a few ranked memories with "

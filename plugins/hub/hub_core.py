@@ -1,4 +1,4 @@
-"""Hermes hub: one read-only view over everything Haoming's Hermes agents know.
+"""Hermes hub: one read-only view over everything the owner's Hermes agents know.
 
 Every agent profile has its own sessions and cron jobs, and the plugins keep their own stores, so
 no single agent could see the whole picture. This module reads all of them in place (never
@@ -32,6 +32,23 @@ def _root() -> Path:
 
 
 ROOT = _root()
+
+
+def portal_settings() -> dict[str, Any]:
+    """Owner settings from <Hermes root>/portal.yaml (install/templates/portal.yaml.example)."""
+    try:
+        try:
+            import hermes_yaml as yaml
+        except ImportError:
+            import yaml
+        data = yaml.safe_load((ROOT / "portal.yaml").read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001 - a missing or broken settings file means "no settings"
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+SETTINGS = portal_settings()
+OWNER = str(SETTINGS.get("owner_name") or "").strip()
 PLUGINS = ROOT / "plugins"
 CHAT_DIR = PLUGINS / "chat" / "data" / "conversations"
 MC_DATA = PLUGINS / "mission-control" / "data"
@@ -39,7 +56,7 @@ INBOX_DIGEST = PLUGINS / "inbox" / "data" / "digest.json"
 REMINDERS_FILE = PLUGINS / "reminders" / "data" / "reminders.json"
 KANBAN_BOARDS = ROOT / "kanban" / "boards"
 PAPER_NOTES = Path(os.environ.get("PAPER_NOTES", Path.home() / "paper-notes" / "content" / "notes"))
-PAPER_SITE = "https://haoming-chen2006.github.io/paper/"
+PAPER_SITE = os.environ.get("PAPER_SITE") or str(SETTINGS.get("paper_site") or "")
 
 SOURCES = ("sessions", "chat", "projects", "cards", "email", "paper", "reminders", "reports")
 TEXT_CAP = 8_000
@@ -345,7 +362,7 @@ def _read_email(ident: str) -> dict[str, Any]:
 def _read_paper(ident: str) -> dict[str, Any]:
     for n in _paper_notes():
         if n["id"] == ident:
-            return {"source": "paper", "id": ident, "title": n.get("title"), "url": f"{PAPER_SITE}#{ident}", "note": _clip(n["body"])}
+            return {"source": "paper", "id": ident, "title": n.get("title"), "url": f"{PAPER_SITE}#{ident}" if PAPER_SITE else None, "note": _clip(n["body"])}
     return {"error": f"paper note {ident} not found"}
 
 
@@ -413,7 +430,7 @@ def schedule() -> dict[str, Any]:
         "active": active,
         "jobs": [x["line"] for x in jobs],
         "format": "id | name [@profile] | state | schedule | next run",
-        "note": "Latest report: hub action=read source=reports id=<profile>/<id>/<file> (find via search source=reports). Manage: hermes [-p profile] cron pause|resume|remove <id> — confirm with Haoming first.",
+        "note": "Latest report: hub action=read source=reports id=<profile>/<id>/<file> (find via search source=reports). Manage: hermes [-p profile] cron pause|resume|remove <id> — confirm with " + (OWNER or "the user") + " first.",
     }
 
 
@@ -445,7 +462,7 @@ def paper(query: str | None = None, limit: int = 15) -> dict[str, Any]:
         notes = [n for n in notes if _matches(n["body"], terms)]
     notes.sort(key=lambda n: n.get("read") or n.get("updated") or "", reverse=True)
     return {
-        "site": PAPER_SITE,
+        "site": PAPER_SITE or None,
         "total": len(notes),
         "notes": [f"{n['id']} | {n.get('title')} | {n.get('chapter')}" for n in notes[:limit]],
         "more": max(0, len(notes) - limit),
@@ -581,7 +598,7 @@ def overview() -> dict[str, Any]:
     sched = schedule()
     d = _read_json(INBOX_DIGEST, {})
     return {
-        "what": "Haoming's Hermes hub — read-only view over every agent's sessions and every store.",
+        "what": (f"{OWNER}'s " if OWNER else "") + "Hermes hub — read-only view over every agent's sessions and every store.",
         "machine": os.uname().nodename,
         "profiles": profs,
         "sessions_total": total_sessions,

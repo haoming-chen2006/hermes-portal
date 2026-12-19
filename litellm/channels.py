@@ -18,6 +18,7 @@ import getpass
 import json
 import os
 import platform
+import plistlib
 import re
 import shlex
 import signal
@@ -52,8 +53,8 @@ TIERS = ("SIMPLE", "MEDIUM", "COMPLEX", "REASONING")
 CHAT_CLASSES = ("fast", "mid", "strong")
 ROLES = ("fast", "vision", "stt", "tts")
 ROLE_MODE = {"stt": "audio_transcription", "tts": "audio_speech"}
-LAUNCHD_LABEL = "io.github.haoming.hermes-litellm"
 SYSTEMD_UNIT = "hermes-litellm"
+LAUNCH_AGENTS = Path.home() / "Library" / "LaunchAgents"
 
 Config = dict[str, Any]
 Provider = dict[str, Any]
@@ -215,6 +216,29 @@ def _vision(provider: Provider, mid: str, env: dict[str, str]) -> bool | None:
     )
 
 
+def relay_base(relay: Config, env: dict[str, str]) -> str:
+    """Where relay mode forwards to: RELAY_API_BASE in .env, else ``relay_api_base`` in the owner's
+    settings file (<Hermes root>/portal.yaml, read as one plain line). There is no built-in
+    address: the router's master key goes to whatever answers there."""
+    base = env.get(relay["base_env"], "")
+    if not base:
+        home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+        if home.parent.name == "profiles":
+            home = home.parent.parent
+        try:
+            text = (home / "portal.yaml").read_text(encoding="utf-8-sig")
+        except OSError:
+            text = ""
+        m = re.search(r"(?m)^relay_api_base:[ \t]*['\"]?([^'\"\s#]+)", text)
+        base = m.group(1) if m else ""
+    if not base:
+        raise Problem(
+            f"relay mode needs {relay['base_env']} in .env (or relay_api_base in ~/.hermes/portal.yaml): "
+            "the address of the router that holds the OpenAI / Anthropic keys, e.g. http://100.x.y.z:4820"
+        )
+    return base.rstrip("/")
+
+
 def _leaf(
     name: str,
     provider: Provider,
@@ -227,8 +251,7 @@ def _leaf(
         params: Config = {
             # The far router speaks the OpenAI API for every name, Claude included.
             "model": f"openai/{name}",
-            "api_base": (env.get(relay["base_env"]) or relay["api_base"]).rstrip("/")
-            + "/v1",
+            "api_base": relay_base(relay, env) + "/v1",
             "api_key": f"os.environ/{relay['key_env']}",
         }
     else:
@@ -522,8 +545,8 @@ def render_env_example(catalog: Config) -> str:
     relay = catalog["relay"]
     lines += [
         "",
-        "# relay mode: the San Francisco router, reached over Tailscale.",
-        f"# {relay['base_env']} default: {relay['api_base']}",
+        "# relay mode: your own router on a machine that can reach OpenAI / Anthropic, over Tailscale.",
+        f"# {relay['base_env']}: its address, e.g. http://100.x.y.z:4820 (required for relay mode).",
         f"{relay['base_env']}=",
         f"# {relay['key_env']}: the LITELLM_MASTER_KEY of the server. Leave empty when it equals this",
         "# machine's LITELLM_MASTER_KEY (run.sh then reuses that).",
@@ -627,9 +650,30 @@ def preflight(text: str, config: Config, env: dict[str, str]) -> None:
         log.close()
 
 
+def launchd_label() -> str:
+    """The launchd job that runs this router. HERMES_LITELLM_LABEL (environment or .env) names it
+    outright; otherwise it is the LaunchAgent whose program is this folder's run.sh, whatever it
+    is called; with no such file, the name install/install.sh gives it for this user."""
+    named = os.environ.get("HERMES_LITELLM_LABEL") or read_env().get(
+        "HERMES_LITELLM_LABEL"
+    )
+    if named:
+        return named
+    for plist in sorted(LAUNCH_AGENTS.glob("*.plist")):
+        try:
+            with plist.open("rb") as fh:
+                job = plistlib.load(fh)
+            program = Path((job.get("ProgramArguments") or [""])[0])
+            if job.get("Label") and program.resolve() == RUN_SH:
+                return str(job["Label"])
+        except (OSError, ValueError, TypeError, plistlib.InvalidFileException):
+            continue
+    return f"io.github.{getpass.getuser()}.hermes-litellm"
+
+
 def restart() -> None:
     if platform.system() == "Darwin":
-        cmd = ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{LAUNCHD_LABEL}"]
+        cmd = ["launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{launchd_label()}"]
     else:
         cmd = ["systemctl", "--user", "restart", SYSTEMD_UNIT]
     done = subprocess.run(cmd, capture_output=True, text=True, check=False)

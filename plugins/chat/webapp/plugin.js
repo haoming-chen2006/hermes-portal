@@ -59,10 +59,14 @@ const ZH = {
   'Help me write a short, friendly email asking a professor for a meeting next week.': '帮我写一封简短友好的邮件，约教授下周见面。',
   'Make me a focused 3-day study plan for a linear algebra midterm.': '帮我制定一份为期 3 天的线性代数期中复习计划。',
   'Hermes is restarting. Try again in a few seconds.': 'Hermes 正在重启，请几秒后再试。',
-  'Up late, Haoming': '夜深了，Haoming',
-  'Good morning, Haoming': '早上好，Haoming',
-  'Good afternoon, Haoming': '下午好，Haoming',
-  'Good evening, Haoming': '晚上好，Haoming',
+  'Up late': '夜深了',
+  'Good morning': '早上好',
+  'Good afternoon': '下午好',
+  'Good evening': '晚上好',
+  'Up late, {0}': '夜深了，{0}',
+  'Good morning, {0}': '早上好，{0}',
+  'Good afternoon, {0}': '下午好，{0}',
+  'Good evening, {0}': '晚上好，{0}',
   'Older': '更早',
   'Today': '今天',
   'Yesterday': '昨天',
@@ -187,9 +191,21 @@ const is404 = err => /^404\b/.test(err instanceof Error ? err.message : String(e
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+// The owner's name comes with /models (owner_name in ~/.hermes/portal.yaml); the last value is kept
+// on this device so the greeting is complete on the first paint.
+const NAME_KEY = 'hermes-chat.ownerName'
+let ownerName = ''
+try { ownerName = localStorage.getItem(NAME_KEY) || '' } catch { /* storage unavailable */ }
+function rememberOwnerName(name) {
+  if (typeof name !== 'string' || name === ownerName) return
+  ownerName = name
+  try { localStorage.setItem(NAME_KEY, name) } catch { /* storage unavailable */ }
+}
+
 function greeting() {
   const hr = new Date().getHours()
-  return hr < 5 ? tr('Up late, Haoming') : hr < 12 ? tr('Good morning, Haoming') : hr < 18 ? tr('Good afternoon, Haoming') : tr('Good evening, Haoming')
+  const hello = hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'
+  return ownerName ? tr(`${hello}, {0}`, ownerName) : tr(hello)
 }
 
 function dayBucket(iso) {
@@ -805,6 +821,7 @@ function ChatPage() {
   const [atBottom, setAtBottom] = useState(true)
 
   const { data: modelData } = useQuery({ queryFn: api.models, queryKey: MODELS_KEY, staleTime: 300_000 })
+  rememberOwnerName(modelData?.owner_name)
   const models = modelData?.models ?? []
   const model = conv ? convModel || conv.model || 'auto' : newModel
   const activeRun = conv?.active_run
@@ -1305,7 +1322,7 @@ export default {
     ctx.registerMany([
       { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(LocalizedChatPage) },
       {
-        // The sidebar Haoming wants: the core destinations first, setup/dev rows out of the way.
+        // The sidebar the owner wants: the core destinations first, setup/dev rows out of the way.
         // Lower `order` than other plugins' prefs, so this order wins; hidden rows come back if Chat is disabled.
         id: 'nav-layout',
         area: SIDEBAR_NAV_PREFS_AREA,

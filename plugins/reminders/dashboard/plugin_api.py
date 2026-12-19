@@ -263,7 +263,7 @@ def _call_status() -> dict[str, Any]:
                 "uv",
                 "run",
                 "--directory",
-                str(Path.home() / "hermes-portal" / "server"),
+                str(core.PORTAL_SERVER),
                 "python",
                 "-m",
                 "portal.channels",
@@ -337,7 +337,7 @@ def overview() -> dict[str, Any]:
     return {
         "reminders": reminders,
         "others": others,
-        "rules": rules,
+        "rules": rules if rules.get("available", True) else None,
         "upkeep": {"job_id": upkeep_id, "error": upkeep_error},
         "notify": {"discord": _discord_status()},
     }

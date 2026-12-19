@@ -44,6 +44,35 @@ DESKTOP_PLUGINS = Path(
     os.environ.get("WORKSHOP_DESKTOP_PLUGINS") or HERMES_ROOT / "desktop-plugins"
 )
 TEMPLATE = PLUGIN_DIR / "template"
+
+
+def portal_settings() -> dict[str, Any]:
+    """Owner settings from <Hermes root>/portal.yaml (install/templates/portal.yaml.example)."""
+    try:
+        try:
+            import hermes_yaml as yaml
+        except ImportError:
+            import yaml
+        data = yaml.safe_load(
+            (HERMES_ROOT / "portal.yaml").read_text(encoding="utf-8-sig")
+        )
+    except Exception:  # noqa: BLE001 - a missing or broken settings file means "no settings"
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def owner_name() -> str:
+    """The name agents use for the person they work for; '' when ``owner_name`` is unset."""
+    return str(portal_settings().get("owner_name") or "").strip()
+
+
+def owner_their() -> str:
+    """The possessive pronoun from ``owner_pronouns`` ("he/him/his"); "their" by default."""
+    parts = str(portal_settings().get("owner_pronouns") or "").split("/")
+    return parts[2].strip().lower() if len(parts) == 3 and parts[2].strip() else "their"
+
+
+OWNER = owner_name() or "the user"
 VALIDATOR = PLUGIN_DIR / "validator"
 RUNNER = PLUGIN_DIR / "runner.py"
 
@@ -62,7 +91,7 @@ GIT_ENV = {
 
 
 class WorkshopError(Exception):
-    """A refusal with a message meant for the agent or for Haoming."""
+    """A refusal with a message meant for the agent or for the owner."""
 
 
 # ---------------------------------------------------------------- repo + lock
@@ -195,7 +224,7 @@ def scaffold(
         raise WorkshopError(f"Feature {slug!r} already exists; edit {target} instead.")
     if not title.strip() or not where.strip():
         raise WorkshopError(
-            "Give --title (button/page label) and --where (where Haoming finds it)."
+            f"Give --title (button/page label) and --where (where {OWNER} finds it)."
         )
     target.mkdir(parents=True)
     src = (TEMPLATE / ("plugin.backend.js" if backend else "plugin.js")).read_text(
@@ -204,9 +233,13 @@ def scaffold(
     src = src.replace("__SLUG__", slug).replace(
         "__TITLE__", title.strip().replace("'", "\\'")
     )
+    src = src.replace("__OWNER__", owner_name().replace("'", "\\'"))
     (target / "plugin.js").write_text(src, encoding="utf-8")
     if backend:
-        shutil.copy(TEMPLATE / "backend.py", target / "backend.py")
+        py = (TEMPLATE / "backend.py").read_text(encoding="utf-8")
+        (target / "backend.py").write_text(
+            py.replace("__OWNER__", OWNER), encoding="utf-8"
+        )
     now = int(time.time())
     write_meta(
         slug,
@@ -501,7 +534,7 @@ def static_check(slug: str, *, root: Path | None = None) -> tuple[list[str], lis
             if not allowed_hosts:
                 errors.append(
                     "backend.py imports a network library but feature.json lists no 'network' hosts. "
-                    "Outside calls need Haoming's OK: ask first, then list the exact hosts."
+                    f"Outside calls need {OWNER}'s OK: ask first, then list the exact hosts."
                 )
             unknown = sorted(hosts - allowed_hosts)
             if unknown:
@@ -624,6 +657,8 @@ def run_smoke(slug: str, d: Path, out_dir: Path) -> dict[str, Any]:
         sys.executable,
         "--runner",
         str(RUNNER),
+        "--owner",
+        OWNER,
     ]
     try:
         env = dict(os.environ)

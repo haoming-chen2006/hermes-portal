@@ -260,13 +260,6 @@ stage_hermes() {
 stage_plugins() {
     say "把插件和界面链接进 Hermes，并启用" "linking the plugins and their Webapp UIs into Hermes and enabling them"
     need_hermes
-    if [ "$REPO_REAL" != "$(real_path "$PORTAL")" ]; then
-        if [ -e "$PORTAL" ] || [ -L "$PORTAL" ]; then
-            die "$PORTAL 已存在而且不是这个仓库" "$PORTAL exists and is not this checkout ($REPO_REAL). The plugins expect the repo at ~/hermes-portal: move the other one away or clone there"
-        fi
-        say "插件写死了 ~/hermes-portal 这个路径，给当前仓库建一个链接" "the plugins expect ~/hermes-portal; linking it to this checkout"
-        run ln -s "$REPO_REAL" "$PORTAL"
-    fi
     link_portal_plugins
     local name enabled
     enabled="$("$HERMES_CMD" config get plugins.enabled 2>/dev/null || true)"
@@ -337,10 +330,10 @@ stage_router() {
         # `channels.py list` prints: provider, key (set or -), region, label.
         local want_region='.'; [ "$REGION" != china ] || want_region='^(cn|local)$'
         if ! (cd "$REPO_REAL/litellm" && "$uv" run channels.py list 2>/dev/null | awk -v r="$want_region" '$2 == "set" && $3 ~ r {found=1} END {exit !found}'); then
-            needs_human "Add a model key: cd ~/hermes-portal/litellm && uv run channels.py add <provider>   (then: uv run channels.py mode $REGION) / 添加模型密钥，见 litellm/README.zh-CN.md"
+            needs_human "Add a model key: cd $REPO_REAL/litellm && uv run channels.py add <provider>   (then: uv run channels.py mode $REGION) / 添加模型密钥，见 litellm/README.zh-CN.md"
         fi
     else
-        needs_human "litellm/channels.py or catalog.toml is missing in this checkout: put provider keys in ~/hermes-portal/litellm/.env by hand, then: launchctl kickstart -k gui/\$(id -u)/$LITELLM_LABEL / 仓库里还没有 channels 工具，需手动把密钥写进 litellm/.env"
+        needs_human "litellm/channels.py or catalog.toml is missing in this checkout: put provider keys in $REPO_REAL/litellm/.env by hand, then: launchctl kickstart -k gui/\$(id -u)/$LITELLM_LABEL / 仓库里还没有 channels 工具，需手动把密钥写进 litellm/.env"
     fi
 }
 
@@ -381,7 +374,6 @@ make_profile() {
     else
         say "档案 $name 已存在：保留你的 config.yaml 和 SOUL.md，只刷新共享记忆段落" "profile $name exists: keeping its config.yaml and SOUL.md, refreshing only the managed hub block"
     fi
-    apply_hub_block "$home/SOUL.md"
     sync_router_key "$home/.env"
     link_dir "$home/plugins/hub" "$HERMES_HOME/plugins/hub"
     # One shared memory folder, as on the owner's Mac. Only an empty folder is replaced.
@@ -408,12 +400,13 @@ stage_profiles() {
         fi
         OWNER_NAME="${OWNER_NAME:-$default}"
     fi
-    case "$OWNER_NAME" in *[\&\\/\|]*|*$'\n'*) die "称呼里不能有 & \\ / | 这些符号" "the name cannot contain & \\ / |" ;; esac
+    case "$OWNER_NAME" in *[\&\\/\|\"]*|*$'\n'*) die "称呼里不能有 & \\ / | \" 这些符号" "the name cannot contain & \\ / | \"" ;; esac
     [ "$DRY_RUN" = true ] || printf '%s\n' "$OWNER_NAME" > "$STATE_DIR/owner-name"
+    write_portal_settings
     local p i
     for p in assistant manager phone-manager template-manager template-worker team-reviewer; do make_profile "$p" "$p"; done
     i=1; while [ "$i" -le "$WORKERS" ]; do make_profile "team-worker-$i" team-worker; i=$((i + 1)); done
-    apply_hub_block "$HERMES_HOME/SOUL.md"
+    sync_hub_blocks
     ok "档案就绪" "profiles ready"
 }
 
@@ -465,16 +458,16 @@ stage_region() {
     local uv; uv="$(find_uv || true)"
     if [ ! -f "$REPO_REAL/litellm/channels.py" ] || [ ! -f "$REPO_REAL/litellm/catalog.toml" ]; then
         warn "仓库里没有 channels.py / catalog.toml，路由保持默认配置" "channels.py or catalog.toml not present; the router keeps its tracked config"
-        needs_human "Router mode was not set (no channels CLI in this checkout). After pulling a version that has it: cd ~/hermes-portal/litellm && uv run channels.py mode $REGION / 路由模式未设置"
+        needs_human "Router mode was not set (no channels CLI in this checkout). After pulling a version that has it: cd $REPO_REAL/litellm && uv run channels.py mode $REGION / 路由模式未设置"
         return 0
     fi
     if [ "$NO_SERVICES" = true ]; then say "已跳过（--no-services）" "skipped (--no-services): channels.py restarts the router"; return 0; fi
-    if [ "$DRY_RUN" = true ]; then note_dry "(cd ~/hermes-portal/litellm && uv run channels.py mode $REGION)"; return 0; fi
+    if [ "$DRY_RUN" = true ]; then note_dry "(cd $REPO_REAL/litellm && uv run channels.py mode $REGION)"; return 0; fi
     if (cd "$REPO_REAL/litellm" && "$uv" run channels.py mode "$REGION"); then
         ok "路由模式：$REGION" "router mode: $REGION"
     else
         warn "模式没有切换成功（多半是还没添加可用的模型密钥）" "the mode was not applied (usually: no usable provider key yet)"
-        needs_human "cd ~/hermes-portal/litellm && uv run channels.py add <provider> && uv run channels.py mode $REGION / 先添加模型密钥，再切换模式"
+        needs_human "cd $REPO_REAL/litellm && uv run channels.py add <provider> && uv run channels.py mode $REGION / 先添加模型密钥，再切换模式"
     fi
 }
 

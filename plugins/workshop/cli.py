@@ -46,10 +46,10 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument(
         "--where",
         required=True,
-        help="where Haoming finds it, e.g. 'Sidebar → Next jobs'",
+        help=f"where {core.OWNER} finds it, e.g. 'Sidebar → Next jobs'",
     )
     n.add_argument("--description", default="")
-    n.add_argument("--request", default="", help="Haoming's request, verbatim")
+    n.add_argument("--request", default="", help=f"{core.OWNER}'s request, verbatim")
     n.add_argument("--backend", action="store_true", help="also scaffold backend.py")
     n.add_argument("--author", default=None)
     n.add_argument("--job", default=None)
@@ -129,7 +129,10 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "delete":
             if not a.yes:
                 return emit(
-                    {"ok": False, "error": "Deleting needs --yes (and Haoming's OK)."},
+                    {
+                        "ok": False,
+                        "error": f"Deleting needs --yes (and {core.OWNER}'s OK).",
+                    },
                     1,
                 )
             return emit(core.delete(a.slug))

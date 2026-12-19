@@ -44,9 +44,10 @@ name = "auto-claude"
 provider = "anthropic"
 fallbacks = ["openai"]
 
-# relay mode: OpenAI/Anthropic names are forwarded to the San Francisco router over Tailscale.
+# relay mode: OpenAI/Anthropic names are forwarded over Tailscale to your own router on a machine
+# that can reach them. Its address has no default: RELAY_API_BASE in .env, or relay_api_base in
+# ~/.hermes/portal.yaml.
 [relay]
-api_base = "http://100.79.225.119:4820"
 base_env = "RELAY_API_BASE"
 key_env = "RELAY_API_KEY"
 

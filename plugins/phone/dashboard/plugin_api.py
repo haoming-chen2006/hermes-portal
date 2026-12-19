@@ -114,8 +114,30 @@ def _save_state(state: dict[str, Any]) -> None:
     tmp.replace(STATE_FILE)
 
 
+def _hermes_root() -> Path:
+    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    return home.parent.parent if home.parent.name == "profiles" else home
+
+
+def _portal_settings() -> dict[str, Any]:
+    """Owner settings from <Hermes root>/portal.yaml (install/templates/portal.yaml.example)."""
+    try:
+        import hermes_yaml as yaml
+
+        data = yaml.safe_load(
+            (_hermes_root() / "portal.yaml").read_text(encoding="utf-8-sig")
+        )
+    except Exception:  # noqa: BLE001 — a missing or broken settings file means "no settings"
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def _profile() -> str:
-    return str(_state().get("profile") or DEFAULT_PROFILE)
+    """The chosen profile, or Hermes's built-in ``default`` when that profile does not exist."""
+    name = str(_state().get("profile") or DEFAULT_PROFILE)
+    if name != "default" and not (_hermes_root() / "profiles" / name).is_dir():
+        return "default"
+    return name
 
 
 def _append_history(entry: dict[str, Any]) -> None:
@@ -422,11 +444,14 @@ def _reply_language_line(lang: Any = None) -> str:
 
 
 STT_MODEL = "whisper-1"
-# Proper nouns Whisper-family models otherwise mangle in Haoming's requests.
-STT_VOCAB = (
-    "Hermes, Haoming, Kanban, LING 100, Data C104, CS 161, CS 180, CS 61C, Ed, bCourses, "
-    "phone-manager, slides-worker, inbox-worker, hermes-cloud, Tailscale, LiteLLM."
-)
+# Proper nouns Whisper-family models otherwise mangle in the owner's requests: ``voice_vocabulary``
+# in portal.yaml (a list of names and terms). Without it no vocabulary prompt is sent.
+_VOCAB_TERMS = [
+    str(term).strip()
+    for term in (_portal_settings().get("voice_vocabulary") or [])
+    if str(term).strip()
+]
+STT_VOCAB = ", ".join(_VOCAB_TERMS) + "." if _VOCAB_TERMS else ""
 
 
 # Chinese: the ``zh`` hint stops short clips being heard as Japanese/Cantonese, and a prompt written
@@ -435,6 +460,8 @@ STT_PROMPT_ZH = (
     "以下是普通话的句子，使用简体中文，可能夹杂英文名称："
     + STT_VOCAB.replace(", ", "、").rstrip(".")
     + "。"
+    if STT_VOCAB
+    else "以下是普通话的句子，使用简体中文。"
 )
 
 _VOCAB_WORDS = set(re.findall(r"[a-z0-9]+", STT_VOCAB.lower()))
@@ -508,7 +535,7 @@ def _transcribe(path: str, lang: str = "en") -> dict[str, Any]:
                     path, STT_MODEL, prompt=STT_PROMPT_ZH, language="zh"
                 )
             else:
-                result = _transcribe_openai(path, STT_MODEL, prompt=STT_VOCAB)
+                result = _transcribe_openai(path, STT_MODEL, prompt=STT_VOCAB or None)
             if result.get("success"):
                 text = str(result.get("transcript") or "")
                 if (
@@ -607,7 +634,7 @@ def _synthesize(text: str, lang: str = "en") -> tuple[bytes, str, str]:
 
 def _hub_bin() -> str | None:
     for cand in (
-        Path.home() / ".hermes/plugins/hub/bin/hub",
+        _hermes_root() / "plugins/hub/bin/hub",
         Path.home() / ".local/bin/hub",
     ):
         if cand.exists():
@@ -793,8 +820,27 @@ def _siri_token(create: bool = True) -> str:
     return token
 
 
+def _signin_configured() -> bool:
+    """True once the Webapp has a sign-in of its own (username and password)."""
+    dashboard = _hermes_config().get("dashboard")
+    basic = dashboard.get("basic_auth") if isinstance(dashboard, dict) else None
+    if not isinstance(basic, dict):
+        return False
+    return bool(basic.get("username")) and bool(
+        basic.get("password_hash") or basic.get("password")
+    )
+
+
 def _register_siri_door() -> None:
-    """Opt POST /ask into Hermes' bearer-token seam with a provider that accepts only our token."""
+    """Opt POST /ask into Hermes' bearer-token seam with a provider that accepts only our token.
+
+    Only once a sign-in exists: Hermes treats any registered provider as "sign-in is set up", so a
+    token-only provider on a fresh install would hide its prompt for a username and password and
+    leave the Webapp with no way to sign in. Called again from GET /siri, so setting the password
+    later needs no restart.
+    """
+    if not _signin_configured():
+        return
     try:
         from hermes_cli.dashboard_auth import DashboardAuthProvider, TokenPrincipal
         from hermes_cli.dashboard_auth.registry import get_provider, register_provider
@@ -897,6 +943,7 @@ def status() -> dict[str, Any]:
         "wake_word": bool(wake.get("enabled")),
         "host": os.uname().nodename,
         "language": _app_language(),
+        "owner_name": str(_portal_settings().get("owner_name") or "").strip(),
     }
 
 
@@ -1026,7 +1073,7 @@ def reset() -> dict[str, Any]:
 
 @router.get("/profiles")
 def profiles() -> dict[str, Any]:
-    root = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes") / "profiles"
+    root = _hermes_root() / "profiles"
     names = (
         sorted(
             p.name
@@ -1077,6 +1124,7 @@ def briefing(lang: str = "") -> dict[str, Any]:
 
 @router.get("/siri")
 def siri_setup(request: Request) -> dict[str, Any]:
+    _register_siri_door()
     host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
     return {
         "token": _siri_token(),

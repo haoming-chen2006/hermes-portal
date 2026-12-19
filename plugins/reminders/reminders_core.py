@@ -46,9 +46,23 @@ RULES_SKILL = "claude-code-rules"
 RULES_SKILL_DIR = HERMES_HOME / "skills" / "productivity" / RULES_SKILL
 CLAUDE_DIR = Path.home() / ".claude"
 CLAUDE_MD = CLAUDE_DIR / "CLAUDE.md"
-CLAUDE_MEMORY_DIR = CLAUDE_DIR / "projects" / "-Users-haoming" / "memory"
+# Claude Code keeps the memory of a session started in the home folder under the home path with
+# every separator turned into "-" (/Users/name -> -Users-name).
+CLAUDE_MEMORY_DIR = (
+    CLAUDE_DIR / "projects" / re.sub(r"[^A-Za-z0-9]", "-", str(Path.home())) / "memory"
+)
 CALL_SKILL = "call-me"
-CALL_CMD = "uv run --directory $HOME/hermes-portal/server python -m portal.channels"
+# The old portal server in this repo (the plugin is linked from it; resolve() follows the link).
+PORTAL_SERVER = (
+    Path(os.environ.get("HERMES_PORTAL_ROOT") or PLUGIN_ROOT.parent.parent) / "server"
+)
+if not PORTAL_SERVER.is_dir():  # a copied plugin folder: the usual checkout location
+    PORTAL_SERVER = Path.home() / "hermes-portal" / "server"
+CALL_CMD = (
+    "uv run --directory "
+    + str(PORTAL_SERVER).replace(str(Path.home()), "$HOME", 1)
+    + " python -m portal.channels"
+)
 
 KINDS = ("scheduled", "watch")
 MAX_SNAPSHOTS = 20
@@ -172,12 +186,47 @@ def schedule_label(s: dict[str, Any]) -> str:
     return f"Cron {s.get('expr')}"
 
 
+# ---------------------------------------------------------------- owner
+
+
+def portal_settings() -> dict[str, Any]:
+    """Owner settings from <Hermes root>/portal.yaml (install/templates/portal.yaml.example)."""
+    root = HERMES_HOME.parent.parent if HERMES_HOME.parent.name == "profiles" else HERMES_HOME
+    try:
+        try:
+            import hermes_yaml as yaml
+        except ImportError:
+            import yaml
+        data = yaml.safe_load((root / "portal.yaml").read_text(encoding="utf-8-sig"))
+    except Exception:  # noqa: BLE001 - a missing or broken settings file means "no settings"
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def owner() -> dict[str, str]:
+    """How prompts refer to the person these agents work for: ``name`` ("the user" when
+    ``owner_name`` is unset), ``names`` (possessive) and the pronouns from ``owner_pronouns``
+    ("he/him/his"; they/them/their by default). ``s`` is the verb ending after the subject pronoun."""
+    cfg = portal_settings()
+    name = str(cfg.get("owner_name") or "").strip()
+    parts = [w.strip().lower() for w in str(cfg.get("owner_pronouns") or "").split("/")]
+    they, them, their = parts if len(parts) == 3 and all(parts) else ("they", "them", "their")
+    return {
+        "name": name or "the user",
+        "names": f"{name}'s" if name else "the user's",
+        "they": they,
+        "them": them,
+        "their": their,
+        "s": "" if they == "they" else "s",
+    }
+
+
 # ---------------------------------------------------------------- prompt framing
 
 
 def _call_block() -> str:
     return (
-        "\n\nPhone call: when (and only when) you write a report, also phone Haoming with the call-me "
+        f"\n\nPhone call: when (and only when) you write a report, also phone {owner()['name']} with the call-me "
         f'skill: run `{CALL_CMD} call "<spoken summary>"` — under 40 words, written the way you\'d say '
         "it, no URLs, no markdown. Then end the report with exactly one line. If the JSON says "
         '`"dry_run": true` (its call_sid then starts with DRYRUN), write `Call: not placed — Twilio isn\'t '
@@ -211,20 +260,26 @@ def compose_prompt(r: dict[str, Any]) -> str:
     """The stored cron prompt: the user's words plus the reminder framing."""
     name = r["name"]
     label = schedule_label(r["schedule"])
-    where = "his Reminders timeline" + (
+    o = owner()
+    where = f"{o['their']} Reminders timeline" + (
         " and Discord" if r["notify"].get("discord") else ""
     )
-    rules = "Follow Haoming's standing rules and memory in the claude-code-rules skill."
+    rules = (
+        f"Follow {o['names']} standing rules and memory in the claude-code-rules skill."
+        if rules_available()
+        else ""
+    )
     call = (_call_block() if r["notify"].get("call") else "") + _reply_language_line()
     if r["kind"] == "scheduled":
         return (
             f"{r['prompt'].strip()}\n\n---\n"
-            f'Reminder context: this is Haoming\'s scheduled reminder "{name}" ({label.lower()}). '
-            f"Your final answer is the report he reads in {where}.\n"
+            f'Reminder context: this is {o["names"]} scheduled reminder "{name}" ({label.lower()}). '
+            f"Your final answer is the report {o['they']} read{o['s']} in {where}.\n"
             "- Write Markdown that reads well on a phone: open with the answer in one or two sentences, "
             "then the details (short bullets, small tables, links).\n"
-            "- No preamble about being a scheduled job and no sign-off.\n"
-            f"- {rules}{call}"
+            "- No preamble about being a scheduled job and no sign-off."
+            + (f"\n- {rules}" if rules else "")
+            + call
         )
     condition = (r.get("condition") or "").strip()
     report_when = condition or "the page's meaningful content changes"
@@ -234,12 +289,12 @@ def compose_prompt(r: dict[str, Any]) -> str:
         else "reply [SILENT] (there is nothing to compare against yet)."
     )
     extra = (
-        f"\nExtra instructions from Haoming: {r['prompt'].strip()}\n"
+        f"\nExtra instructions from {o['name']}: {r['prompt'].strip()}\n"
         if r.get("prompt", "").strip()
         else ""
     )
     return (
-        f'Watch reminder "{name}" for Haoming.\n'
+        f'Watch reminder "{name}" for {o["name"]}.\n'
         f"Page: {r['url']}\n"
         f"Report when: {report_when}.\n{extra}\n"
         f"How this works: a lightweight fetcher reads the page's visible text on every check ({label.lower()}). "
@@ -259,7 +314,8 @@ def compose_prompt(r: dict[str, Any]) -> str:
 
 def job_skills(r: dict[str, Any]) -> list[str]:
     skills = [s for s in r.get("skills", []) if s not in (RULES_SKILL, CALL_SKILL)]
-    skills.append(RULES_SKILL)
+    if rules_available():
+        skills.append(RULES_SKILL)
     if r["notify"].get("call"):
         skills.append(CALL_SKILL)
     return skills
@@ -622,6 +678,11 @@ _SECRETISH = re.compile(
 )
 
 
+def rules_available() -> bool:
+    """Whether this user has Claude Code rules or memory to carry into runs at all."""
+    return CLAUDE_MD.exists() or (CLAUDE_MEMORY_DIR / "MEMORY.md").exists()
+
+
 def _rules_sources() -> tuple[str, str, list[str]]:
     claude_md = CLAUDE_MD.read_text(encoding="utf-8") if CLAUDE_MD.exists() else ""
     index_path = CLAUDE_MEMORY_DIR / "MEMORY.md"
@@ -643,11 +704,12 @@ def _demote(md: str) -> str:
 
 def render_rules_skill(claude_md: str, index: str, files: list[str]) -> str:
     mem = str(CLAUDE_MEMORY_DIR).replace(str(Path.home()), "~")
+    o = owner()
     body = (
         "---\n"
         f"name: {RULES_SKILL}\n"
-        "description: \"Haoming's standing rules and project memory from Claude Code (~/.claude): "
-        'how he wants answers, his environment, and an index of his memory files."\n'
+        f"description: \"{o['names'][:1].upper()}{o['names'][1:]} standing rules and project memory from Claude Code (~/.claude): "
+        f'how {o["they"]} want{o["s"]} answers, {o["their"]} environment, and an index of {o["their"]} memory files."\n'
         "version: 1.0.0\n"
         "author: reminders plugin (generated)\n"
         "license: MIT\n"
@@ -656,10 +718,10 @@ def render_rules_skill(claude_md: str, index: str, files: list[str]) -> str:
         "  hermes:\n"
         "    tags: [Rules, Memory, Preferences, Claude Code, Personal]\n"
         "---\n\n"
-        "# Haoming's Claude Code rules and memory\n\n"
+        f"# {o['names'][:1].upper()}{o['names'][1:]} Claude Code rules and memory\n\n"
         "Generated from `~/.claude/CLAUDE.md` and the Claude Code memory index in "
         f"`{mem}/`. The Reminders plugin regenerates this file whenever those change, so do not edit it here. "
-        "These are the same rules Haoming gives Claude Code; treat them as his standing instructions. "
+        f"These are the same rules {o['name']} gives Claude Code; treat them as {o['their']} standing instructions. "
         "Where they talk about a terminal session or code edits and you are doing a background report, "
         "keep the spirit: lead with the answer, be concise, say plainly what failed or was not verified, "
         "and never send email, place calls, commit, push or deploy unless the task explicitly says to.\n\n"
@@ -675,7 +737,10 @@ def render_rules_skill(claude_md: str, index: str, files: list[str]) -> str:
 
 
 def sync_rules_skill(force: bool = False) -> dict[str, Any]:
-    """(Re)write the claude-code-rules skill when its sources changed. Returns its status."""
+    """(Re)write the claude-code-rules skill when its sources changed. Returns its status.
+    Without any Claude Code rules or memory there is nothing to carry over and no skill is written."""
+    if not rules_available():
+        return {"skill": RULES_SKILL, "available": False}
     claude_md, index, files = _rules_sources()
     digest = hashlib.sha256(
         "\x00".join([claude_md, index, *files]).encode()
