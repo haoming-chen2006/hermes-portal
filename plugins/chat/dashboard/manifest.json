@@ -1,0 +1,13 @@
+{
+  "name": "chat",
+  "label": "Chat",
+  "description": "Backend for the Webapp Chat page (webapp/plugin.js): plain streaming chat through the local LiteLLM router, conversations saved server-side.",
+  "icon": "MessageSquare",
+  "version": "1.0.0",
+  "tab": {
+    "path": "/chat",
+    "hidden": true
+  },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}

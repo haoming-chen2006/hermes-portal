@@ -1,0 +1,7 @@
+name: reminders
+version: 1.0.0
+description: "Reminders for the Hermes Webapp: Scheduled reminders (an agent run every N hours/days that files a report) and Watch reminders (a page check that only reports when it changes). Each reminder is a Hermes cron job; backend at /api/plugins/reminders, UI in webapp/plugin.js."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos

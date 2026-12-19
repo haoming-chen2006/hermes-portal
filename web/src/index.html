@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f0f11" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hermes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Hermes</title>
+  <link rel="icon" href="icons/mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <!--WEB_ONLY--><link rel="manifest" href="manifest.webmanifest"><!--/WEB_ONLY-->
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div id="app" data-view="boot">
+
+  <section class="login" id="login" aria-label="Sign in">
+    <form class="login-card" id="login-form" autocomplete="on">
+      <img class="login-mark" src="icons/mark.svg" alt="" width="44" height="44">
+      <h1>Hermes</h1>
+      <p class="login-sub">Sign in to your gateway</p>
+      <label class="field">
+        <span class="field-label">Gateway URL</span>
+        <div class="field-input">
+          <input id="login-base" name="base" type="url" inputmode="url" placeholder="https://your-tunnel.example" required spellcheck="false" autocapitalize="off" autocomplete="url">
+          <span class="health" id="login-health" data-state="idle" title=""></span>
+        </div>
+        <span class="field-note" id="login-health-text">&nbsp;</span>
+      </label>
+      <label class="field">
+        <span class="field-label">Password</span>
+        <div class="field-input">
+          <input id="login-password" name="password" type="password" required autocomplete="current-password">
+        </div>
+      </label>
+      <p class="login-error" id="login-error" role="alert"></p>
+      <button class="btn-primary" id="login-submit" type="submit"><span>Sign in</span></button>
+    </form>
+  </section>
+
+  <div class="shell" id="shell">
+    <aside class="sidebar" id="sidebar" aria-label="History">
+      <div class="sb-head">
+        <div class="brand"><img src="icons/mark.svg" alt="" width="22" height="22"><span>Hermes</span></div>
+        <button class="icon-btn" id="new-chat" type="button" title="New chat (⌘K)" aria-label="New chat"></button>
+      </div>
+      <div class="sb-search">
+        <span class="sb-search-icon" aria-hidden="true"></span>
+        <input id="session-filter" type="search" placeholder="Search history" spellcheck="false" aria-label="Search history">
+        <kbd>/</kbd>
+      </div>
+      <nav class="sessions" id="sessions" aria-label="Sessions"></nav>
+      <div class="sb-foot">
+        <button class="conn" id="conn" type="button" title="">
+          <span class="conn-dot" id="conn-dot" data-state="idle"></span>
+          <span class="conn-host" id="conn-host"></span>
+        </button>
+        <button class="icon-btn" id="settings-btn" type="button" title="Settings" aria-label="Settings" aria-haspopup="menu"></button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <main class="main" id="main">
+      <header class="topbar">
+        <button class="icon-btn" id="sidebar-toggle" type="button" title="History (⌘B)" aria-label="Toggle history"></button>
+        <div class="topbar-title" id="topbar-title"><span class="t-text">New chat</span></div>
+        <div class="topbar-right">
+          <button class="model-btn" id="model-btn" type="button" aria-haspopup="listbox" title="Model (⌘/)">
+            <span class="model-dot"></span><span class="model-label">Claude</span><span class="chev" aria-hidden="true"></span>
+          </button>
+          <button class="icon-btn" id="voice-btn" type="button" title="Voice mode" aria-label="Voice mode"></button>
+        </div>
+      </header>
+
+      <div class="thread" id="thread">
+        <div class="thread-inner" id="thread-inner"></div>
+      </div>
+
+      <footer class="composer-wrap">
+        <form class="composer" id="composer">
+          <div class="rec-bar" id="rec-bar" hidden>
+            <span class="rec-dot"></span>
+            <span class="rec-time" id="rec-time">0:00</span>
+            <canvas class="rec-wave" id="rec-wave" width="240" height="28"></canvas>
+            <span class="rec-hint" id="rec-hint">Release to send · Esc to cancel</span>
+          </div>
+          <div class="page-ctx" id="page-ctx" hidden></div>
+          <textarea id="input" rows="1" placeholder="Message Hermes" aria-label="Message" spellcheck="true"></textarea>
+          <div class="composer-row">
+            <div class="composer-left">
+              <button class="chip-btn" id="page-toggle" type="button" hidden aria-pressed="false" title="Send this page with the next message"></button>
+              <span class="composer-hint"><kbd>↵</kbd> send <kbd>⇧↵</kbd> newline</span>
+            </div>
+            <div class="composer-right">
+              <button class="icon-btn mic" id="mic" type="button" title="Hold to talk" aria-label="Hold to talk"></button>
+              <button class="send" id="send" type="submit" title="Send" aria-label="Send" disabled></button>
+            </div>
+          </div>
+        </form>
+      </footer>
+    </main>
+  </div>
+
+  <section class="voice" id="voice" aria-label="Voice mode">
+    <header class="voice-top">
+      <button class="icon-btn" id="voice-back" type="button" title="Chat" aria-label="Back to chat"></button>
+      <button class="model-btn" id="voice-model-btn" type="button" aria-haspopup="listbox">
+        <span class="model-dot"></span><span class="model-label">Claude</span><span class="chev" aria-hidden="true"></span>
+      </button>
+      <button class="icon-btn" id="voice-new" type="button" title="New conversation" aria-label="New conversation"></button>
+    </header>
+    <div class="voice-log" id="voice-log"></div>
+    <div class="voice-stage">
+      <button class="orb" id="orb" type="button" data-state="idle" aria-label="Hold to talk">
+        <span class="orb-ring r1"></span><span class="orb-ring r2"></span>
+        <span class="orb-core"></span>
+      </button>
+      <p class="voice-status" id="voice-status">Hold to talk</p>
+      <p class="voice-sub" id="voice-sub"><span class="desktop-only">or hold <kbd>Space</kbd></span></p>
+    </div>
+  </section>
+
+  <div class="popover" id="model-menu" role="listbox" hidden></div>
+  <div class="popover menu" id="settings-menu" role="menu" hidden></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+</div>
+</body>
+</html>

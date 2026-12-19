@@ -1,0 +1,53 @@
+# Hermes Portal server config (secrets live in ~/hermes-portal/.env and ~/.hermes/.env).
+
+[server]
+host = "127.0.0.1"
+port = 4810
+hermes_url = "http://127.0.0.1:8642"
+default_model = "claude"
+# Exact origins or patterns; "*" matches one [A-Za-z0-9-]+ run (a port or an extension id).
+cors_origins = [
+  "https://haoming-chen2006.github.io",
+  "chrome-extension://*",
+  "http://localhost:*",
+]
+# Trusted only when the TCP peer is loopback (i.e. the request came through a local tunnel).
+client_ip_header = "CF-Connecting-IP"
+
+[auth]
+token_ttl_days = 30
+login_per_minute = 5
+lockout_seconds = 900
+global_failures_per_10min = 30
+
+[voice]
+stt_model = "whisper-1"
+tts_model = "gpt-4o-mini-tts"
+tts_voice = "alloy"
+audio_ttl_seconds = 86400
+
+[archive]
+folder = "Hermes Archive"
+
+# Portal model id -> Hermes provider/model. Each turn is pinned with Hermes's model lock, so
+# an unusable provider fails the turn instead of silently falling back to the global default.
+# probe_url: any HTTP answer (< 500) means the upstream is reachable -> available:true.
+[models.claude]
+label = "Claude Opus 5.5"
+provider = "anthropic"
+model = "claude-opus-5-5"
+probe_url = "https://api.anthropic.com/v1/models"
+
+[models.openai]
+label = "GPT-5.5"
+provider = "openai-api"
+model = "gpt-5.5"
+probe_url = "https://api.openai.com/v1/models"
+
+[models.spark-deepseek]
+label = "DeepSeek (Spark)"
+provider = "spark-deepseek"
+model = "deepseek-r1-tools:32b"
+probe_url = "http://127.0.0.1:11435/v1/models"
+# Named custom provider: see EventTranslator docstring (Hermes lock-check false positive).
+hermes_custom_provider = true

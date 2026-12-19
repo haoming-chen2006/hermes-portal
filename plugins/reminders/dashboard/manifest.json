@@ -1,0 +1,13 @@
+{
+  "name": "reminders",
+  "label": "Reminders",
+  "description": "Backend for the Webapp Reminders page (webapp/plugin.js): scheduled agent reports and page watches, each a Hermes cron job.",
+  "icon": "Bell",
+  "version": "1.0.0",
+  "tab": {
+    "path": "/reminders",
+    "hidden": true
+  },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}

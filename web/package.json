@@ -1,0 +1,16 @@
+{
+  "name": "hermes-portal-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node dev/dev.mjs",
+    "mock": "node dev/mock-portal.mjs",
+    "test:e2e": "playwright test e2e/app.spec.mjs e2e/extension.spec.mjs",
+    "test:real": "playwright test --config playwright.real.config.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.1"
+  }
+}

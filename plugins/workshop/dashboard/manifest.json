@@ -1,0 +1,10 @@
+{
+  "name": "workshop",
+  "label": "Workshop",
+  "description": "Backend for the Webapp Workshop page (webapp/plugin.js): agent-built features, their actions, and build jobs.",
+  "icon": "Hammer",
+  "version": "1.0.0",
+  "tab": { "path": "/workshop", "hidden": true },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}

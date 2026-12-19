@@ -1,0 +1,13 @@
+{
+  "name": "studio",
+  "label": "Studio",
+  "description": "Backend for Studio artifacts (interactive pages and narrated videos) opened in the Webapp overlay (webapp/plugin.js).",
+  "icon": "Play",
+  "version": "1.0.0",
+  "tab": {
+    "path": "/studio",
+    "hidden": true
+  },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}

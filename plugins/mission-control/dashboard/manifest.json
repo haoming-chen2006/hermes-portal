@@ -1,0 +1,14 @@
+{
+  "name": "mission-control",
+  "label": "Mission Control",
+  "description": "Home for your agent teams: spawn Kanban Swarms, watch workers live, read the team thread, onboard new workers.",
+  "icon": "Rocket",
+  "version": "1.0.0",
+  "tab": {
+    "path": "/mission-control",
+    "position": "start",
+    "hidden": true
+  },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}

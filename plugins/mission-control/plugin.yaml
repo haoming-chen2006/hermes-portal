@@ -1,0 +1,7 @@
+name: mission-control
+version: 1.0.0
+description: "Home / Mission Control for the Hermes Webapp: spawn Kanban Swarm teams, watch workers live, read and post to the team thread, onboard worker profiles with preloaded skills. Backend at /api/plugins/mission-control, UI in desktop/plugin.js."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos

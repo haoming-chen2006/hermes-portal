@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Hermes · Microphone</title>
+  <link rel="icon" href="icons/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="mic.js"></script>
+</head>
+<body>
+  <div class="login" style="display:grid;height:100vh">
+    <div class="login-card" style="text-align:center;align-items:center">
+      <img class="login-mark" src="icons/mark.svg" alt="" width="44" height="44">
+      <h1>Allow the microphone</h1>
+      <p class="login-sub" id="msg">Chrome only asks for microphone access in a normal tab. Click below and choose Allow; then close this tab and use push-to-talk in the side panel.</p>
+      <button class="btn-primary" id="go" type="button"><span>Allow microphone</span></button>
+    </div>
+  </div>
+</body>
+</html>

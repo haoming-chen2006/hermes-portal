@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Hermes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+    <link rel="stylesheet" href="./app.css?v=2" />
+    <title>Hermes Voice</title>
+  </head>
+  <body>
+    <div id="app" class="app" data-state="idle">
+      <header class="top">
+        <a class="brand" id="brand" href="/" title="Open the full Webapp">
+          <img src="./icon-192.png" alt="" width="28" height="28" />
+          <span>Hermes</span>
+        </a>
+        <button class="chip" id="profileChip" type="button" aria-haspopup="dialog" title="Who you are talking to">
+          <span class="dot" aria-hidden="true"></span><span id="profileName">phone-manager</span>
+        </button>
+        <span class="spacer"></span>
+        <button class="icon-btn" id="newBtn" type="button" aria-label="New conversation" title="New conversation">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        <button class="icon-btn" id="menuBtn" type="button" aria-label="Menu" aria-haspopup="dialog" title="Menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+        </button>
+      </header>
+
+      <main class="feed" id="feed" aria-live="polite">
+        <section class="today" id="today" aria-label="Today">
+          <div class="today-head">
+            <h1 id="greeting">Hi Haoming</h1>
+            <button class="today-toggle" id="todayToggle" type="button" aria-label="Show or hide today's summary">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </button>
+            <span class="spacer"></span>
+            <button class="pill-btn" id="briefBtn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4" /></svg>
+              Brief me
+            </button>
+          </div>
+          <div class="cards" id="cards">
+            <div class="card skeleton"></div>
+            <div class="card skeleton"></div>
+            <div class="card skeleton"></div>
+          </div>
+        </section>
+        <ol class="thread" id="thread"></ol>
+      </main>
+
+      <footer class="dock">
+        <div class="status" id="status" role="status">Tap to talk</div>
+        <form class="typebar" id="typebar" hidden>
+          <input id="typeInput" type="text" enterkeyhint="send" autocomplete="off" placeholder="Type to Hermes…" aria-label="Message" />
+          <button type="submit" class="send-btn" aria-label="Send">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
+          </button>
+        </form>
+        <div class="controls">
+          <button class="side-btn" id="typeBtn" type="button" aria-label="Type instead" aria-pressed="false" title="Type instead">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10" /></svg>
+            <span>Type</span>
+          </button>
+          <button class="talk" id="talkBtn" type="button" aria-label="Talk">
+            <span class="ring" aria-hidden="true"></span>
+            <span class="glyph glyph-mic" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+            </span>
+            <span class="glyph glyph-stop" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+            </span>
+            <span class="glyph glyph-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+            <span class="glyph glyph-think" aria-hidden="true"><i></i><i></i><i></i></span>
+          </button>
+          <button class="side-btn" id="loopBtn" type="button" aria-label="Conversation mode" aria-pressed="false" title="Conversation mode: the mic stays on and listens after every reply. Say “conversation over” to end.">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2l3 3-3 3" /><path d="M4 11V9a4 4 0 0 1 4-4h12" /><path d="M7 22l-3-3 3-3" /><path d="M20 13v2a4 4 0 0 1-4 4H4" /></svg>
+            <span>Conversation</span>
+          </button>
+        </div>
+      </footer>
+
+      <div class="tap-overlay" id="tapOverlay" hidden>
+        <button type="button" id="tapOverlayBtn">
+          <span class="big-mic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg></span>
+          <strong>Tap anywhere to talk</strong>
+          <small>iPhone needs one tap before a page may use the mic and speaker.</small>
+        </button>
+      </div>
+
+      <dialog class="sheet" id="menuSheet">
+        <form method="dialog" class="sheet-body">
+          <div class="sheet-grab" aria-hidden="true"></div>
+          <h2>Voice</h2>
+          <label class="row">
+            <span><strong>Speak replies</strong><small>Off = read-only (meetings, class)</small></span>
+            <input type="checkbox" id="speakToggle" role="switch" checked />
+          </label>
+          <label class="row">
+            <span><strong>Talk to</strong><small>Agent profile that answers</small></span>
+            <select id="profileSelect" aria-label="Agent profile"></select>
+          </label>
+          <a class="row link" href="/#/projects" target="_top"><span><strong>Projects</strong><small>Full Webapp page</small></span><span aria-hidden="true">›</span></a>
+          <a class="row link" href="/#/email" target="_top"><span><strong>Email</strong><small>Full Webapp page</small></span><span aria-hidden="true">›</span></a>
+          <a class="row link" href="/#/reminders" target="_top"><span><strong>Reminders</strong><small>Full Webapp page</small></span><span aria-hidden="true">›</span></a>
+          <button class="row link" type="button" id="siriBtn"><span><strong>Siri, Action Button &amp; Back Tap</strong><small>Set up quick launch on iPhone</small></span><span aria-hidden="true">›</span></button>
+          <p class="fine" id="engineLine"></p>
+          <button class="done-btn" value="close">Done</button>
+        </form>
+      </dialog>
+
+      <dialog class="sheet" id="siriSheet">
+        <form method="dialog" class="sheet-body">
+          <div class="sheet-grab" aria-hidden="true"></div>
+          <h2>Quick launch</h2>
+          <p class="fine">Two Shortcuts, both built from iOS's own actions. Full steps are in <code>~/hermes-portal/specs/phone-voice.md</code>.</p>
+          <h3>1 · “Hey Siri, Hermes” — opens this page, ready to talk</h3>
+          <p class="fine">Shortcuts → + → <em>Open URLs</em> → paste the link below → name it <strong>Hermes</strong>. Assign it to the Action Button (Settings → Action Button → Shortcut) or Back Tap (Settings → Accessibility → Touch → Back Tap).</p>
+          <div class="copy"><code id="openUrl"></code><button type="button" data-copy="openUrl">Copy</button></div>
+          <h3>2 · “Hey Siri, ask Hermes” — no screen at all</h3>
+          <p class="fine">Shortcuts → + → <em>Dictate Text</em> → <em>Get Contents of URL</em> (Method POST, Header <code>Authorization</code> = <code>Bearer &lt;token&gt;</code>, Request Body = JSON, key <code>text</code> = Dictated Text) → <em>Speak Text</em> (Contents of URL). Name it <strong>Ask Hermes</strong>.</p>
+          <div class="copy"><code id="askUrl"></code><button type="button" data-copy="askUrl">Copy</button></div>
+          <div class="copy"><code id="askToken" class="secret">tap Show</code><button type="button" id="showToken">Show</button><button type="button" data-copy="askToken">Copy</button></div>
+          <p class="fine">The token only unlocks “ask the phone manager” on this one machine (inside your tailnet). <button type="button" class="linkish" id="rotateToken">Rotate token</button></p>
+          <button class="done-btn" value="close">Done</button>
+        </form>
+      </dialog>
+    </div>
+    <audio id="player" playsinline preload="auto"></audio>
+    <script type="module" src="./app.js?v=2"></script>
+  </body>
+</html>

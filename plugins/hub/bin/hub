@@ -1,0 +1,13 @@
+#!/bin/sh
+# hub — CLI for the Hermes global hub. Examples:
+#   hub schedule | hub search "cs 161 deck" | hub read chunk "<chunk>" | hub read cards t_f70ab10d
+#   hub search midterm --source sessions | hub email urgent | hub paper diffusion | hub artifacts ling
+DIR="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
+AGENT="$HOME/.hermes/hermes-agent"
+PY="$AGENT/venv/bin/python"
+if [ ! -x "$PY" ]; then
+  PY="$(ls -d "$HOME"/.hermes/tools/python-*/bin/python3 2>/dev/null | tail -1)"
+
+fi
+[ -x "$PY" ] || PY=python3
+exec "$PY" -W ignore "$DIR/cli.py" "$@"

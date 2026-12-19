@@ -1,0 +1,7 @@
+name: chat
+version: 1.0.0
+description: "Chat tab for the Hermes Webapp: each reply is a turn of the full Hermes agent profile `assistant` (email/Google, web + browser, computer use, files/terminal, cron, hub memory, artifacts), resumed per conversation; model picker passes -m through LiteLLM. Backend at /api/plugins/chat, UI in webapp/plugin.js."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos

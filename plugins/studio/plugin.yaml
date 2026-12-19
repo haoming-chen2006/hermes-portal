@@ -1,0 +1,8 @@
+name: studio
+version: 1.0.0
+description: "Studio: interactive pages and narrated videos the StudyHelper agents publish, opened on the spot inside the Hermes Webapp (click a Studio link anywhere -> overlay; Esc or X closes). Backend at /api/plugins/studio, UI in webapp/plugin.js, publishing CLI in bin/studio.py."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos
+  - linux

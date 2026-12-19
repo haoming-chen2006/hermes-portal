@@ -1,0 +1,14 @@
+{
+  "name": "inbox",
+  "label": "Email",
+  "description": "Backend for the Webapp Email page (webapp/plugin.js): daily triage digest with urgent / needs-reply / FYI lanes and auto-drafted Gmail replies.",
+  "icon": "Mail",
+  "version": "1.0.0",
+  "tab": {
+    "path": "/email",
+    "hidden": true
+  },
+  "entry": "dist/index.js",
+  "css": "dist/style.css",
+  "api": "plugin_api.py"
+}

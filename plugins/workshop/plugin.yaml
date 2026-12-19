@@ -1,0 +1,8 @@
+name: workshop
+version: 1.0.0
+description: "Workshop for the Hermes Webapp: agents build small features (buttons, pages, panels) on request. Features live in ~/.hermes/workshop (local git repo), pass a validation gate (static checks + headless smoke render), and load as ws-<slug> disk plugins; one generic backend at /api/plugins/workshop runs their actions out of process. CLI: bin/workshop. UI in webapp/plugin.js."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos
+  - linux

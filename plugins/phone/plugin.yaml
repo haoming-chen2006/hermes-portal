@@ -1,0 +1,8 @@
+name: phone
+version: 1.0.0
+description: "Phone + voice for the Hermes Webapp: a phone-first talk page (push-to-talk or hands-free) with the phone-manager agent, replies spoken aloud. STT/TTS are Hermes' own providers (stt.* / tts.* in config.yaml). App shell at /dashboard-plugins/phone/app/, backend at /api/plugins/phone, Webapp route #/voice."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos
+  - linux

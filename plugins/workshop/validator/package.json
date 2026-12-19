@@ -1,0 +1,7 @@
+{
+  "name": "workshop-validator",
+  "private": true,
+  "type": "module",
+  "description": "Headless smoke render for Hermes Workshop features",
+  "dependencies": { "playwright-core": "1.49.1" }
+}

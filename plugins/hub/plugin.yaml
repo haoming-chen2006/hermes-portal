@@ -1,0 +1,10 @@
+name: hub
+version: 1.0.0
+description: "Global hub: one read-only view over every Hermes agent's sessions, Chat conversations, project chats and Kanban cards, email digest, paper notebook, cron jobs/reminders and their reports, and artifacts."
+author: hermes-portal
+kind: standalone
+platforms:
+  - linux
+  - macos
+provides_tools:
+  - hub

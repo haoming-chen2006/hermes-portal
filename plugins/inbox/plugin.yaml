@@ -1,0 +1,7 @@
+name: inbox
+version: 1.0.0
+description: "Email tab for the Hermes Webapp: a daily triage digest (urgent / needs reply / FYI / low) with auto-drafted Gmail replies you review, edit and send. Backend at /api/plugins/inbox, UI in desktop/plugin.js, daily run via a Hermes cron job."
+author: "Haoming (Hermes)"
+kind: standalone
+platforms:
+  - macos

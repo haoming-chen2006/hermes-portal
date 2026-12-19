@@ -1,0 +1,28 @@
+# secrets and machine state — never commit
+.env
+.env.*
+!.env.example
+.secrets/
+var/
+golink/
+litellm/var/
+plugins/*/data/
+*.db
+*.db-*
+*token*
+!**/*token*.py
+!**/*token*.md
+
+# backups and build junk
+*.bak
+*.bak.*
+.DS_Store
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+test-results/
+specs/studyhelper-proof/
+specs/.ermes-portal/

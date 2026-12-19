@@ -1,0 +1,13 @@
+{
+  "name": "phone",
+  "label": "Voice",
+  "description": "Backend + app shell for the phone/voice page (dashboard/app/, webapp/plugin.js).",
+  "icon": "Mic",
+  "version": "1.0.0",
+  "tab": {
+    "path": "/phone",
+    "hidden": true
+  },
+  "entry": "dist/index.js",
+  "api": "plugin_api.py"
+}
