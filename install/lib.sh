@@ -24,6 +24,20 @@ GATEWAY_LABEL="ai.hermes.gateway"
 ROUTER_PORT="${HERMES_LITELLM_PORT:-4820}"
 WEBAPP_PORT="${HERMES_WEBAPP_PORT:-9120}"   # override only for testing; Hermes itself reads webapp.port
 
+# golink (https://github.com/tailscale/golink): the go/ short links, served by one more node in the
+# tailnet named "go". v1.0.0 is the only tagged release and what the owner's Mac runs. Upstream
+# publishes no binaries (only a container image), so the installer builds it with Go; the sum is the
+# module hash `go version -m` prints for a correct build of that tag.
+GOLINK_PIN="v1.0.0"
+GOLINK_PIN_SUM="h1:r68Kppvobl82vNRTrJgQ3LmL6KYBVSXS+9MwAk2oCRo="
+GOLINK_PKG="github.com/tailscale/golink/cmd/golink"
+GOLINK_LABEL="${HERMES_GOLINK_LABEL:-io.github.$(id -un).golink}"
+GOLINK_URL="${HERMES_GOLINK_URL:-http://go}"   # override only for testing
+# short=path on this machine's Webapp address. The Webapp uses hash routes; the paths are the PATH
+# constants the plugins register (plugins/*/webapp/plugin.js, mission-control/desktop/plugin.js) and
+# the standalone voice page the phone plugin serves.
+GOLINK_LINKS="hermes=/ chat=/#/chat projects=/#/projects email=/#/email reminders=/#/reminders voice=/dashboard-plugins/phone/app/index.html?talk=1"
+
 # ---------------------------------------------------------------- paths
 # REPO_REAL: where this checkout really is. The plugins find the repo from their
 # own location, so it can live anywhere; PORTAL is the same path under its older name.
@@ -120,6 +134,15 @@ find_uv() {
     return 1
 }
 
+find_go() {
+    local c
+    if have go; then command -v go; return 0; fi
+    for c in /opt/homebrew/bin/go /usr/local/go/bin/go /usr/local/bin/go; do
+        [ -x "$c" ] && { printf '%s' "$c"; return 0; }
+    done
+    return 1
+}
+
 # json_get KEYPATH: read JSON on stdin, print one scalar (plutil ships with macOS).
 json_get() { /usr/bin/plutil -extract "$1" raw -o - - 2>/dev/null; }
 
@@ -144,6 +167,68 @@ tree_hash() {
 }
 
 launchd_loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; }
+
+# ---------------------------------------------------------------- go-links
+# golink_bin_ok BIN: BIN is golink built from the pinned module version (needs Go to read it).
+golink_bin_ok() {
+    local go got
+    [ -x "$1" ] || return 1
+    go="$(find_go)" || return 1
+    got="$("$go" version -m "$1" 2>/dev/null | awk '$1 == "mod" && $2 == "github.com/tailscale/golink" {print $3, $4}')"
+    [ "$got" = "$GOLINK_PIN $GOLINK_PIN_SUM" ]
+}
+
+# golink_log_state LOG [SKIP_LINES]: what the newest start of golink in LOG has reached.
+# Prints "up", or "url <sign-in URL>" while the node waits to be added to a tailnet, or nothing.
+golink_log_state() {
+    [ -f "$1" ] || return 0
+    awk -v skip="${2:-0}" 'NR <= skip {next}
+        /tsnet starting with hostname/ {state = ""; url = ""}
+        /or go to: https:/ {url = $NF; state = "url"}
+        /Serving http:/ {state = "up"}
+        END {if (state == "up") print "up"; else if (state == "url") print "url " url}' "$1"
+}
+
+# tailnet_go_names STATUS_JSON: MagicDNS labels of machines called go, go-1, go-2 ... in the tailnet
+# (`tailscale status --json`), one per line. Tailscale appends -N when a name is already taken, and
+# http://go/ only ever reaches the machine whose label is exactly "go".
+tailnet_go_names() {
+    printf '%s\n' "$1" | tr ',' '\n' | sed -n -E 's/.*"DNSName"[[:space:]]*:[[:space:]]*"(go(-[0-9]+)?)\..*/\1/p' | sort -u
+}
+
+# golink_export: every link as JSON lines (golink's own backup format). Reading it counts no clicks.
+golink_export() { curl -s -L -m "${HTTP_TIMEOUT:-8}" "$GOLINK_URL/.export" 2>/dev/null; }
+
+# golink_long EXPORT SHORT: where SHORT points ("" when there is no such link).
+golink_long() {
+    printf '%s\n' "$1" | grep -F "\"Short\":\"$2\"," | head -1 | json_get Long || true
+}
+
+# golink_put SHORT LONG: create or repoint one link through golink's HTTP API. The Sec-Golink header
+# is golink's documented way for a non-browser client to save a link; the tailnet identifies the caller.
+golink_put() {
+    run curl -fsS -m 20 -o /dev/null -L --post301 --post302 -H 'Sec-Golink: 1' \
+        --data-urlencode "short=$1" --data-urlencode "long=$2" "$GOLINK_URL/"
+}
+
+# golink_sync_links HOST: make every default link point at https://HOST<path>. A link that already
+# does is left alone, so re-running changes nothing. Returns the number of links that failed.
+golink_sync_links() {
+    local host="$1" links pair short want got failed=0
+    links="$(golink_export || true)"
+    for pair in $GOLINK_LINKS; do
+        short="${pair%%=*}"; want="https://$host${pair#*=}"
+        got="$(golink_long "$links" "$short")"
+        if [ "$got" = "$want" ]; then ok "go/$short 已存在" "go/$short -> $want"
+        elif golink_put "$short" "$want"; then
+            [ "$DRY_RUN" = true ] || ok "go/$short 已设置" "go/$short -> $want${got:+ (was $got)}"
+        else
+            failed=$((failed + 1))
+            warn "go/$short 没有保存成功" "go/$short was not saved (if it belongs to another user, edit it at $GOLINK_URL/.detail/$short)"
+        fi
+    done
+    return "$failed"
+}
 
 # ---------------------------------------------------------------- linking
 # link_dir LINK TARGET: make LINK a symlink to TARGET. A real directory or a

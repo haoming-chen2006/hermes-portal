@@ -6,6 +6,8 @@
 
 技术细节（每一步改了什么、怎么撤销）在 [README.zh-CN.md](../README.zh-CN.md)。
 
+如果是让一个 AI 助手替你装，让它打开 [INSTALL-RUNBOOK.md](INSTALL-RUNBOOK.md) 照着做；那份文档里要你本人动手的地方都有中文提示，内容跟这份指南一致。
+
 ## 这是什么
 
 一台常开的 Mac 上跑着 Hermes Agent 和几个网页：
@@ -75,7 +77,8 @@ cd ~/hermes-portal && ./install/install.sh
 3. **助手怎么称呼你**。输入你的名字或昵称。
 4. **网页登录的用户名和密码**。先问登录方式，输入 `1` 回车；再输入用户名，回车；输入密码，回车；再输一次密码，回车。这是以后在手机上打开看板时要输的，自己定一个记得住的。这个密码只有 Hermes 知道，安装脚本不经手。
 5. **登录 Tailscale**。浏览器会自动打开一个登录页，选 Microsoft 或 Apple，用你自己的账号登录，点 Connect。
-6. **开机密码**（设置不休眠）。脚本会先告诉你它要改什么、怎么改回去。
+6. **把 go 节点加进 Tailscale**。脚本先花几分钟编译一个叫 golink 的小程序，然后浏览器会再打开一个 Tailscale 的页面：用同一个账号登录，点 Connect。这一步是为了以后能用 `http://go/hermes` 这样的短网址打开看板。脚本会等你点完（最多十分钟）。
+7. **开机密码**（设置不休眠）。脚本会先告诉你它要改什么、怎么改回去。
 
 如果中途某一步失败了，脚本会停下来，告诉你是哪一步，并给你一条“从这一步接着跑”的命令。解决问题之后粘贴那条命令就行，前面做过的不会重做。
 
@@ -89,6 +92,14 @@ cd ~/hermes-portal && ./install/install.sh
 cd ~/hermes-portal && ./install/install.sh --only tailscale
 ```
 
+**关掉密钥过期。** Tailscale 默认每 180 天要重新登录一次（[官方说明](https://tailscale.com/kb/1028/key-expiry)），到期那天看板和短链接会突然打不开。用浏览器打开 <https://login.tailscale.com/admin/machines>，列表里会有这台 Mac 和一台叫 `go` 的机器，分别点右边的 `...`，选 Disable key expiry。
+
+**脚本说 `go` 节点还没登录。** 清单里如果有一条带 `https://login.tailscale.com/a/...` 的链接：打开它，用同一个账号登录，点 Connect，然后回到终端：
+
+```sh
+cd ~/hermes-portal && ./install/install.sh --only golinks
+```
+
 **打开自动登录。** 系统设置 > 用户与群组 > “自动以此身份登录”选你自己。助手是在你登录之后才启动的，不开这个的话，停电重启后看板就一直打不开，直到有人去登录。如果这一项是灰的，先在“隐私与安全性”里关掉 FileVault。
 
 **装 Tailscale 的命令行工具。** 如果脚本说找不到 `tailscale` 命令：点屏幕右上角菜单栏里的 Tailscale 图标 > Settings > CLI integration > Install Now（[官方说明](https://tailscale.com/kb/1080/cli)），再跑上面那条 `--only tailscale`。
@@ -99,11 +110,13 @@ cd ~/hermes-portal && ./install/install.sh --only tailscale
 ~/hermes-portal/install/doctor.sh
 ```
 
-每一行前面都是 PASS 就成了。最后一行会给你一个网址，形如 `https://mac-mini.xxxx.ts.net`，把它记下来。
+每一行前面都是 PASS 就成了。最后一行会给你一个网址，形如 `https://mac-mini.xxxx.ts.net`，把它记下来。不想记也行：连着 Tailscale 的设备上，`http://go/hermes` 打开的是同一个页面。
 
 ## 第六步：让手机和笔记本连进来
 
-每台要用的设备都做两件事：装 Tailscale，登录**跟 Mac 同一个账号**。然后用浏览器打开上一步的网址，输入第四步定的用户名和密码。
+每台要用的设备都做两件事：装 Tailscale，登录**跟 Mac 同一个账号**。然后用浏览器打开 `http://go/hermes`（或者上一步记下的那个长网址），输入第四步定的用户名和密码。
+
+输入短网址时注意两点。第一，要把 `http://` 一起输进去；只输 `go/hermes`，浏览器多半会把它当成搜索词（Safari 一直如此，Chrome 用过几次后才认得，见 golink 的 [9 号 issue](https://github.com/tailscale/golink/issues/9)）。嫌麻烦的话，在末尾加个斜杠 `go/hermes/` 也行。第二，设备上的 Tailscale 必须是连接状态，`go` 这个名字只在你的私有网络里存在。手机上没有实测过，打开一次后加到主屏幕（第七步），以后就不用再输了。
 
 ### iPhone、iPad
 
@@ -143,6 +156,8 @@ Tailscale 没有公开的 TestFlight，也没有别的官方渠道。网上的�
 - **iPhone**：用 Safari 打开看板网址，点底部的“分享”按钮，选“添加到主屏幕”。
 - **安卓**：用 Chrome 打开，点右上角三个点，选“添加到主屏幕”。
 
+语音页也可以单独加一个图标：用同样的办法打开 `http://go/voice` 再加到主屏幕，点开就能直接说话。（语音需要硅基流动或智谱的 key，见文末“这些功能你用不了”。）
+
 每次打开前，确认手机上的 Tailscale 是连接状态。
 
 ## 日常使用
@@ -179,6 +194,8 @@ hermes gateway restart
 | 现象 | 多半是因为 | 怎么办 |
 |---|---|---|
 | 手机上网址打不开 | 手机的 Tailscale 没连上，或者登录的不是同一个账号 | 打开手机上的 Tailscale，看开关是不是开着、列表里有没有那台 Mac |
+| 输入 `go/hermes` 跳到了搜索页 | 浏览器把它当成了搜索词 | 输入完整的 `http://go/hermes`，或者 `go/hermes/` |
+| 长网址能打开，`http://go/hermes` 打不开 | `go` 那台机器的登录过期了，或者短链接服务没在运行 | 在 Mac 上跑体检，看 `golink` 开头的几行；然后 `cd ~/hermes-portal && ./install/install.sh --only golinks` |
 | 手机上能打开，但特别慢 | 手机和 Mac 没能直连，流量绕了境外的中继 | 在家里连同一个 Wi-Fi 会快很多；在外面时换个网络试试（比如从 Wi-Fi 换成流量） |
 | 能打开，助手不回话 | 模型 key 没填、填错、欠费 | `cd ~/hermes-portal/litellm && uv run channels.py test` |
 | 体检里 `model route` 是 FAIL | 同上，或者路由模式不对 | `cd ~/hermes-portal/litellm && uv run channels.py list` 看现在的模式和哪些 key 填了；然后 `uv run channels.py mode china` |
@@ -192,7 +209,7 @@ hermes gateway restart
 | 安装时提示 no source could serve commit | 几个源都没连上 | 过一会儿重跑：`./install/install.sh --from hermes` |
 | 助手每跑一条命令都停下来等你点同意 | 这是默认的安全设置 | 正常现象。觉得太烦再问仓库主人怎么调 |
 
-需要说明的是：安装脚本的主体（装 Hermes、接插件、装模型路由、建助手、装技能、设语言、设登录密码）都在一个隔离环境里实际跑通过；但下面这几步只做过演练，没有真正执行过：**装 Homebrew 等基础工具、国内镜像下的完整安装、把服务注册成开机自启、切到国内路由模式、Tailscale 的登录和转发、不休眠设置、更新脚本**。而且所有测试都是在境外做的。所以你很可能是第一个在国内完整走一遍的人。哪一步卡住了，把终端里最后二三十行截图发给仓库主人；也可以用 `./install/install.sh --dry-run --only <步骤名>` 看那一步到底要执行哪些命令。
+需要说明的是：安装脚本的主体（装 Hermes、接插件、装模型路由、建助手、装技能、设语言、设登录密码）都在一个隔离环境里实际跑通过；但下面这几步只做过演练，没有真正执行过：**装 Homebrew 等基础工具、国内镜像下的完整安装、把服务注册成开机自启、切到国内路由模式、Tailscale 的登录和转发、go 短链接节点的登录和启动（编译和建链接实际跑过）、不休眠设置、更新脚本**。而且所有测试都是在境外做的。所以你很可能是第一个在国内完整走一遍的人。哪一步卡住了，把终端里最后二三十行截图发给仓库主人；也可以用 `./install/install.sh --dry-run --only <步骤名>` 看那一步到底要执行哪些命令。
 
 ## 这些功能你用不了
 
@@ -202,7 +219,7 @@ hermes gateway restart
 
 - **邮件页。** 它读的是 Gmail，需要在 Hermes 里登录 Google 账号。页面在，但打开会报错。
 - **“机器”面板。** 项目看板里有一栏显示电脑的状态，在你这里只有当前这台 Mac。以后有了第二台常开的机器，可以写进 `~/.hermes/portal.yaml`。
-- **`go/` 开头的短链接。** 那是他自己网络里的快捷方式，你这里没有。
+- **仓库主人自己的 `go/` 短链接。** 你有自己的一套（`go/hermes`、`go/chat`、`go/projects`、`go/reminders`、`go/voice`、`go/email`），他另外加的那些是他自己网络里的，你这里没有。想加自己的，打开 `http://go/`。
 - **提醒里的“打电话通知”。** 需要他的电话服务账号。你选了也不会真的打，报告里会写明没有拨出。
 - **Discord 推送、论文笔记。** 依赖他自己的 Discord 机器人和私人网站。
 - **模型列表里的“Claude Max 订阅”。** 那是他本人的 Claude 账号。请一直选 `auto`。

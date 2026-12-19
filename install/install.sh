@@ -7,7 +7,7 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/lib.sh"
 lib_init_paths
 
-STAGES="prereqs hermes plugins router config profiles skills language region signin tailscale awake doctor"
+STAGES="prereqs hermes plugins router config profiles skills language region signin tailscale golinks awake doctor"
 
 MIRROR="auto"        # cn | none | auto (probe reachability)
 LANG_CHOICE="zh"     # zh | en
@@ -541,6 +541,179 @@ stage_tailscale() {
     cfg webapp.public_url "https://$dns"
     [ "${IN_LADDER:-false}" = true ] || restart_gateway
     ok "Webapp 地址：https://$dns" "Webapp address: https://$dns"
+}
+
+# golink_install BIN: build golink at the pinned version into BIN. Upstream ships no binaries.
+# Mainland route (checked 2026-12-18 from outside China): modules through goproxy.cn, then Aliyun's
+# proxy, checksums from sum.golang.google.cn; all three are documented at https://goproxy.cn/ ,
+# https://developer.aliyun.com/mirror/goproxy and https://go.dev/ref/mod#checksum-database .
+golink_install() {
+    local bin="$1" go
+    if golink_bin_ok "$bin"; then ok "golink $GOLINK_PIN 已安装" "golink $GOLINK_PIN present: $bin"; return 0; fi
+    go="$(find_go || true)"
+    if [ -z "$go" ]; then
+        say "golink 没有现成的安装包，要用 Go 编译；先装 Go" "golink has no ready-made download and is built with Go; installing Go first"
+        run brew install go
+        go="$(find_go || true)"
+        if [ -z "$go" ]; then
+            [ "$DRY_RUN" = true ] || die "找不到 go 命令" "go not found after brew install go"
+            go=go
+        fi
+    fi
+    say "编译 golink ${GOLINK_PIN}（下载约 200 MB 源码，一般 2 到 5 分钟）" "building golink $GOLINK_PIN (about 200 MB of modules; usually 2 to 5 minutes)"
+    run mkdir -p "$(dirname "$bin")"
+    if [ "$MIRROR" = cn ]; then
+        run env GOBIN="$(dirname "$bin")" GOPROXY="https://goproxy.cn|https://mirrors.aliyun.com/goproxy/|direct" GOSUMDB=sum.golang.google.cn \
+            "$go" install "$GOLINK_PKG@$GOLINK_PIN"
+    else
+        run env GOBIN="$(dirname "$bin")" "$go" install "$GOLINK_PKG@$GOLINK_PIN"
+    fi
+    [ "$DRY_RUN" = true ] || golink_bin_ok "$bin" \
+        || die "编译出来的 golink 不是固定的版本" "the golink that was built is not $GOLINK_PIN $GOLINK_PIN_SUM (check: go version -m $bin)"
+}
+
+stage_golinks() {
+    say "go 短链接：在你的 tailnet 里加一个叫 go 的节点，之后任何设备都能用 http://go/hermes 打开看板" \
+        "go-links: one more node named go in your tailnet, so every device can open the board at http://go/hermes"
+    local bin="$HOME/.local/bin/golink" data="$REPO_REAL/golink" plist="$LAUNCH_AGENTS/$GOLINK_LABEL.plist"
+    local log tmp ts ts_json state dns changed=false skip=0 waited=0 st url="" names code links failed=0 ip whois expiry
+    log="$data/golink.log"
+
+    golink_install "$bin"
+
+    # The data folder holds this node's private key and the link database. It is git-ignored.
+    run mkdir -p "$data" "$LAUNCH_AGENTS"
+    run chmod 700 "$data"
+    # golink exits at start when the -snapshot file is missing; an empty one is valid.
+    [ -f "$data/links.snapshot.json" ] || run touch "$data/links.snapshot.json"
+    tmp="$(mktemp)"
+    sed -e "s|{{LABEL}}|$GOLINK_LABEL|g" -e "s|{{BIN}}|$bin|g" -e "s|{{DATA}}|$data|g" "$REPO_REAL/install/templates/launchd/golink.plist.template" > "$tmp"
+    if [ -f "$plist" ] && cmp -s "$tmp" "$plist"; then rm -f "$tmp"
+    elif [ "$DRY_RUN" = true ]; then
+        rm -f "$tmp"; changed=true
+        note_dry "render install/templates/launchd/golink.plist.template -> $plist (LABEL=$GOLINK_LABEL BIN=$bin DATA=$data)"
+    else
+        mv "$tmp" "$plist"; changed=true
+        ok "已写入 launchd 配置" "wrote $plist"
+    fi
+    if [ "$DRY_RUN" = false ]; then mkdir -p "$STATE_DIR"; : > "$STATE_DIR/golinks"; fi
+    if [ "$NO_SERVICES" = true ]; then say "已跳过加载后台服务（--no-services）" "launchd load, sign-in and links skipped (--no-services)"; return 0; fi
+
+    # --- what golink needs from the tailnet
+    ts="$(find_tailscale || true)"
+    if [ -z "$ts" ]; then
+        needs_human "go-links need Tailscale on this Mac first: install/install.sh --only tailscale ; then install/install.sh --only golinks / go 短链接要先装好并登录 Tailscale，再重跑 golinks 这一步"
+        if [ "$DRY_RUN" = false ]; then warn "还没有 tailscale 命令" "the tailscale command is not available yet"; return 0; fi
+        ts=tailscale
+    fi
+    ts_json="$("$ts" status --json 2>/dev/null || true)"
+    state="$(printf '%s' "$ts_json" | json_get BackendState || true)"
+    if [ "$state" != Running ] && [ "$DRY_RUN" = false ]; then
+        warn "这台 Mac 还没登录 Tailscale" "this Mac is not signed in to Tailscale (state: ${state:-not running})"
+        needs_human "Sign this Mac in to Tailscale first (install/install.sh --only tailscale), then: install/install.sh --only golinks / 先登录 Tailscale，再重跑 golinks 这一步"
+        return 0
+    fi
+    if [ "$(printf '%s' "$ts_json" | json_get CurrentTailnet.MagicDNSEnabled || true)" != true ] && [ "$DRY_RUN" = false ]; then
+        warn "你的 tailnet 没有打开 MagicDNS：没有它，设备认不出 go 这个名字，http://go/ 打不开" \
+             "MagicDNS is off for this tailnet: without it no device can resolve the name go, so http://go/ cannot work"
+        needs_human "In https://login.tailscale.com/admin/dns enable MagicDNS, then: install/install.sh --only golinks / 在 Tailscale 管理后台的 DNS 页打开 MagicDNS，再重跑 golinks 这一步"
+        return 0
+    fi
+    say "MagicDNS 已打开。go 链接走 tailnet 里的普通 HTTP（http://go/），不需要 HTTPS 证书" \
+        "MagicDNS is on. go-links use plain HTTP inside the tailnet (http://go/); no HTTPS certificate is needed for them"
+    dns="$(printf '%s' "$ts_json" | json_get Self.DNSName || true)"; dns="${dns%.}"
+    if [ -z "$dns" ]; then
+        if [ "$DRY_RUN" = false ]; then warn "读不到这台机器的 Tailscale 名字" "could not read this machine's Tailscale name"; return 0; fi
+        dns="<this-mac>.<your-tailnet>.ts.net"
+    fi
+    contains "$("$ts" serve status 2>/dev/null || true)" "127.0.0.1:$WEBAPP_PORT" \
+        || warn "tailscale serve 还没有转发 Webapp，链接会先建好，但要等 tailscale 这一步成功后才打得开" \
+                "tailscale serve is not proxying the Webapp yet: the links are created now but open only after the tailscale stage succeeds"
+
+    # --- start the service
+    if launchd_loaded "$GOLINK_LABEL" && [ "$changed" = false ]; then
+        ok "golink 服务已加载" "golink job already loaded"
+    else
+        names="$(tailnet_go_names "$ts_json")"
+        if ! launchd_loaded "$GOLINK_LABEL" && [ ! -s "$data/links.db" ] && [ -n "$names" ]; then
+            warn "你的 tailnet 里已经有一台叫 go 的机器，新节点会被改名成 go-1，http://go/ 就到不了它" \
+                 "a machine named go already exists in this tailnet ($(printf '%s' "$names" | tr '\n' ' ')): a new node would be renamed go-1 and http://go/ would not reach it"
+            needs_human "In https://login.tailscale.com/admin/machines remove the old machine named go (menu ... > Remove), then: install/install.sh --only golinks / 在 Tailscale 管理后台的 Machines 页删掉旧的 go 机器，再重跑 golinks 这一步"
+            [ "$DRY_RUN" = true ] || return 0
+        fi
+        [ -f "$log" ] && skip="$(wc -l < "$log" | tr -d ' ')"
+        launchd_loaded "$GOLINK_LABEL" && run launchctl bootout "gui/$(id -u)/$GOLINK_LABEL"
+        run launchctl bootstrap "gui/$(id -u)" "$plist"
+    fi
+
+    # --- first run: a person adds the node to the tailnet by opening a link. No key is typed anywhere.
+    if [ "$DRY_RUN" = true ]; then
+        note_dry "wait for golink to start; on first run show the sign-in link from $log (line: To start this tsnet server, restart with TS_AUTHKEY set, or go to: https://login.tailscale.com/a/...), open it in the browser, wait for: Serving http://go/"
+    else
+        local limit="${HERMES_GOLINK_WAIT:-600}"
+        interactive || limit=40
+        while :; do
+            st="$(golink_log_state "$log" "$skip")"
+            [ "$st" != up ] || break
+            if [ "${st%% *}" = url ] && [ "${st#url }" != "$url" ]; then
+                url="${st#url }"
+                printf '\n%s  把 go 节点加进你的 Tailscale：打开下面的链接，用登录这台 Mac 的同一个账号登录，点 Connect%s\n' "$C_BOLD" "$C_NC"
+                printf '  Add the go node to your Tailscale: open this link, sign in with the SAME account as this Mac, click Connect\n\n'
+                printf '      %s%s%s\n\n' "$C_BOLD" "$url" "$C_NC"
+                if interactive; then open "$url" 2>/dev/null || true; say "已在浏览器里打开，脚本会等你点完（最多 $((limit / 60)) 分钟）" "opened in the browser; waiting for you (up to $((limit / 60)) minutes)"; fi
+            fi
+            if [ "$waited" -ge "$limit" ]; then
+                if [ -n "$url" ]; then
+                    needs_human "Open $url , sign in with the same Tailscale account as this Mac and click Connect; then: install/install.sh --only golinks / 打开这个链接，用同一个 Tailscale 账号登录并点 Connect，然后重跑 golinks 这一步"
+                else
+                    warn "golink 没有启动起来" "golink did not start; last lines of $log: $(tail -3 "$log" 2>/dev/null | tr '\n' ' ')"
+                    needs_human "golink did not start (log: $log). After fixing: install/install.sh --only golinks / golink 没启动，看日志，修好后重跑 golinks 这一步"
+                fi
+                return 0
+            fi
+            sleep 2; waited=$((waited + 2))
+        done
+        ok "go 节点已连上 tailnet" "the go node is up in the tailnet"
+
+        # --- the name must be exactly "go", and this Mac must resolve it
+        waited=0
+        while :; do
+            code="$(HTTP_TIMEOUT=4 http_code "$GOLINK_URL/.help")"
+            [ "$code" != 200 ] || break
+            if [ "$waited" -ge 60 ]; then
+                names="$(tailnet_go_names "$("$ts" status --json 2>/dev/null || true)" | tr '\n' ' ')"
+                warn "$GOLINK_URL/ 没有回应（HTTP ${code}）" "$GOLINK_URL/ does not answer (HTTP $code). Machines named go in the tailnet: ${names:-none}"
+                case " $names " in
+                    *" go-"*) needs_human "The golink node was renamed (${names}) because the name go was taken. In https://login.tailscale.com/admin/machines remove the stale machine named go, then rename the new one to go (menu ... > Edit machine name); then: install/install.sh --only golinks / go 这个名字被占用了：在 Machines 页删掉旧的 go，把新的改名为 go，再重跑" ;;
+                    *" go "*) needs_human "The go node exists but this Mac cannot open $GOLINK_URL/ . In the Tailscale menu bar icon > Settings, turn on 'Use Tailscale DNS settings'; then: install/install.sh --only golinks / go 节点在，但这台 Mac 解析不了 go：在 Tailscale 设置里打开 Use Tailscale DNS settings 这一项，再重跑" ;;
+                    *) needs_human "The go node is not visible from this Mac yet (log: $log). Wait a minute, then: install/install.sh --only golinks / 这台 Mac 还看不到 go 节点，等一分钟后重跑 golinks 这一步" ;;
+                esac
+                return 0
+            fi
+            sleep 3; waited=$((waited + 3))
+        done
+        ok "$GOLINK_URL/ 能打开" "$GOLINK_URL/ answers"
+    fi
+
+    # --- default links, all pointing at this Mac's own Webapp address
+    golink_sync_links "$dns" || failed=$?
+    [ "$failed" -eq 0 ] || needs_human "$failed go-link(s) were not saved; re-run: install/install.sh --only golinks / 有 $failed 个短链接没建成，重跑 golinks 这一步"
+    # Keep golink's own backup file current: it restores missing links when the database is lost.
+    if [ "$DRY_RUN" = true ]; then note_dry "save $GOLINK_URL/.export to $data/links.snapshot.json (golink's backup format)"
+    else
+        links="$(golink_export || true)"
+        case "$links" in '{'*) printf '%s\n' "$links" > "$data/links.snapshot.json" ;; esac
+    fi
+    # A node signed in by a person gets a key that expires (https://tailscale.com/kb/1028/key-expiry).
+    ip="$("$ts" ip -4 go 2>/dev/null || true)"; ip="${ip%%[!0-9.]*}"
+    whois=""; [ -z "$ip" ] || whois="$("$ts" whois --json "$ip" 2>/dev/null || true)"
+    expiry="$(printf '%s' "$whois" | json_get Node.KeyExpiry || true)"
+    # whois leaves KeyExpiry out (or prints year 0001) for a node whose key does not expire.
+    if [ -n "$(printf '%s' "$whois" | json_get Node.Name || true)" ] && { [ -z "$expiry" ] || [ "${expiry#0001-}" != "$expiry" ]; }; then
+        ok "go 节点的密钥不会过期" "key expiry is disabled for the go node"
+    else
+        needs_human "Stop the go node from expiring${expiry:+ (its key ends on ${expiry%%T*})}: https://login.tailscale.com/admin/machines > machine 'go' > menu ... > Disable key expiry. Otherwise go-links stop about 180 days after sign-in until someone signs the node in again / 在 Tailscale 管理后台的 Machines 页，给名叫 go 的机器点 ... > Disable key expiry，否则登录约 180 天后短链接会失效"
+    fi
 }
 
 stage_awake() {

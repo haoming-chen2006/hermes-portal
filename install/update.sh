@@ -15,7 +15,7 @@ for arg in "$@"; do
     case "$arg" in
         --no-pull) PULL=false ;;
         --dry-run) DRY_RUN=true ;;
-        -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "未知参数 $arg" "unknown option: $arg" ;;
     esac
 done
@@ -32,6 +32,8 @@ else say "更新了这些部分" "updated: $(printf '%s\n' "$changed" | cut -d/ 
 
 # Re-link, re-apply config, profiles (existing ones keep their files), skills and language.
 # install.sh is idempotent: each of these stages only changes what differs.
+# The go-links service (stage golinks) is deliberately not in this list: an update never restarts
+# golink or rewrites links. doctor.sh at the end still reports on it.
 lang="$("$(find_hermes)" config get display.language 2>/dev/null || true)"
 case "$lang" in zh|en) ;; *) lang=zh ;; esac
 flags="--yes --mirror none --lang $lang --only plugins,profiles,skills"

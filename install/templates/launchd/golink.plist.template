@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>{{LABEL}}</string>
+	<key>ProgramArguments</key><array>
+		<string>{{BIN}}</string>
+		<string>-https=false</string>
+		<string>-sqlitedb</string><string>{{DATA}}/links.db</string>
+		<string>-config-dir</string><string>{{DATA}}/tsnet</string>
+		<string>-snapshot</string><string>{{DATA}}/links.snapshot.json</string>
+	</array>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><true/>
+	<key>StandardOutPath</key><string>{{DATA}}/golink.log</string>
+	<key>StandardErrorPath</key><string>{{DATA}}/golink.log</string>
+</dict>
+</plist>

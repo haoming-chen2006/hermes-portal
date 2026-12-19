@@ -1,5 +1,7 @@
 # Hermes portal — context for an agent picking this up
 
+Installing on a new Mac? Follow [docs/INSTALL-RUNBOOK.md](docs/INSTALL-RUNBOOK.md) step by step.
+
 Read this first. It is the state of the build as of 2026-12-18 and the rules that were learned
 the hard way. User docs are `README.md` / `README.zh-CN.md` / `docs/friends-guide.zh-CN.md`;
 the router has its own `litellm/README.md` (+ `.zh-CN`).
@@ -22,7 +24,8 @@ friend's Mac mini in mainland China.
 | `plugins/workshop` | Self-building UI: features generated from `template/`, checked by `validator/` |
 | `plugins/hub` | `hub` tool/CLI: read-only search across sessions, projects, email digest, cron, memory |
 | `litellm/` | Router: `catalog.toml` (single data file) → `channels.py` generates the config |
-| `install/` | `install.sh`, `doctor.sh`, `update.sh`, profile templates, `PORTABILITY.md` |
+| `install/` | `install.sh`, `doctor.sh`, `update.sh`, profile and launchd templates, `PORTABILITY.md` |
+| `golink/` | Ignored. Data of the go-links service (link database, the `go` node's private key). Never read, copy or commit it |
 | `skills/` | Owner-authored skills the installer copies into `~/.hermes/skills` |
 | `specs/` | Build logs and specs from the original build (history, not current truth) |
 | `server/`, `web/`, `extension/` | An older portal, superseded. Leave alone. |
@@ -40,6 +43,10 @@ friend's Mac mini in mainland China.
   Without it the code is generic. The owner's SOUL block override is `~/.hermes/hub/soul_block.md`.
 - Hermes is pinned to commit `2dbeda872f36` (v0.22.6+432). The server runs v0.23.6. Upstream v1.x
   is untested with these plugins — do not upgrade casually.
+- Go-links: Tailscale's golink v1.0.0 (`~/.local/bin/golink`, built by the `golinks` installer stage) runs as
+  launchd job `io.github.<user>.golink` and is a tailnet node named `go`. `install/lib.sh` holds the pin and
+  the default link table (`GOLINK_LINKS`); a new Webapp page that deserves a link is added there.
+  `update.sh` never touches it.
 - Health: `./install/doctor.sh` (exit non-zero on failure). Update: `./install/update.sh`.
 - Restart the gateway (needed for any `dashboard/plugin_api.py` or `*_core.py` change; `plugin.js`
   changes only need a page reload): on macOS `launchctl kickstart -k gui/$(id -u)/ai.hermes.gateway`;
@@ -90,13 +97,15 @@ uv run channels.py primary <provider>    # which Chinese provider backs the tier
 - Always-on server: has not pulled the latest code; needs its own `portal.yaml`; a headless screen
   for computer use needs system packages installed with sudo.
 - Installer stages never run for real: Homebrew bootstrap, the `cn` mirrors as a whole install,
-  launchd bootstrap of the router, Tailscale, keep-awake, `update.sh`. Expect to debug these on the
-  first Mac mini and fix them in `install/`.
+  launchd bootstrap of the router, Tailscale, keep-awake, `update.sh`, and in `golinks` everything
+  after the build (launchd load, the node's sign-in, MagicDNS resolution of `go`, key-expiry check ran
+  only against stand-ins for `launchctl` and `tailscale`). Expect to debug these on the first Mac mini
+  and fix them in `install/`. The full list is the last section of `docs/INSTALL-RUNBOOK.md`.
 - In China without extra setup: speech needs a `siliconflow` or `zhipu` key (STT + TTS) — the phone
   plugin's STT still calls Hermes's OpenAI backend directly (`plugins/phone/dashboard/plugin_api.py`,
   `STT_MODEL`), so moving it to the router's `stt` role is the next piece of work; embeddings for hub
-  memory have no Chinese backing; anything tied to the original owner's Google account, Discord and
-  go-links does not transfer.
+  memory have no Chinese backing; anything tied to the original owner's Google account and Discord does not
+  transfer (go-links do: each install gets its own, on its own tailnet).
 - `install/PORTABILITY.md` lists remaining machine-specific assumptions (sections C and D).
 
 ## Working rules

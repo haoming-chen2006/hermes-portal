@@ -1,5 +1,7 @@
 # Hermes 门户
 
+Installing on a new Mac? Follow [docs/INSTALL-RUNBOOK.md](docs/INSTALL-RUNBOOK.md) step by step.（在一台新 Mac 上安装，并且是让 AI 助手代劳的话，让它照这份文档一步步做。）
+
 English: [README.md](README.md)。第一次装、想照着一步步做的，直接看 [docs/friends-guide.zh-CN.md](docs/friends-guide.zh-CN.md)。
 
 这是一套搭在 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 上的个人助手工作台。家里放一台常开的 Mac 跑助手，你用手机或笔记本的浏览器访问它，走的是你自己的 Tailscale 私有网络，不暴露到公网。
@@ -51,7 +53,7 @@ English: [README.md](README.md)。第一次装、想照着一步步做的，直�
    cd ~/hermes-portal && ./install/install.sh
    ```
 
-   它会依次问你：你买的是哪家模型的 key（key 在路由自己的提示里输入，不回显）；助手怎么称呼你；网页登录的用户名和密码（由 Hermes 自己提问，脚本看不到也不保存）；在浏览器里登录 Tailscale；设置不休眠时输一次开机密码。
+   它会依次问你：你买的是哪家模型的 key（key 在路由自己的提示里输入，不回显）；助手怎么称呼你；网页登录的用户名和密码（由 Hermes 自己提问，脚本看不到也不保存）；在浏览器里登录 Tailscale；再打开一个链接，把 `go` 短链接节点加进你的 Tailscale；设置不休眠时输一次开机密码。
 
 5. 看最后几行。脚本结尾会做一次体检，并列出“还需要你动手的事”。逐条做完，再体检一次：
 
@@ -78,7 +80,7 @@ English: [README.md](README.md)。第一次装、想照着一步步做的，直�
 --force-skills          覆盖你改过的技能（会留备份）
 ```
 
-步骤顺序：`prereqs hermes plugins router config profiles skills language region signin tailscale awake doctor`。哪一步失败，脚本会说出步骤名，并给出用 `--from` 接着跑的命令。
+步骤顺序：`prereqs hermes plugins router config profiles skills language region signin tailscale golinks awake doctor`。哪一步失败，脚本会说出步骤名，并给出用 `--from` 接着跑的命令。
 
 ### 每一步改了什么、怎么撤销
 
@@ -95,6 +97,7 @@ English: [README.md](README.md)。第一次装、想照着一步步做的，直�
 | region | 在 `litellm/` 里执行 `uv run channels.py mode china` | `uv run channels.py mode home` |
 | signin | Hermes 问用户名和密码，把哈希存进 `~/.hermes/config.yaml` | `hermes config unset dashboard.basic_auth` |
 | tailscale | `tailscale up`、`tailscale serve --bg 9120`，并设置 `webapp.public_url` | `tailscale serve reset` |
+| golinks | 用 Go 把 [golink](https://github.com/tailscale/golink) v1.0.0 编译到 `~/.local/bin/golink`（没有 Go 就先用 Homebrew 装）；写一个开机自启任务；在你的 tailnet 里加一个叫 `go` 的节点（你只需要打开一个登录链接）；建好 `hermes chat projects email reminders voice` 六个短链接。数据在 `golink/`（不进 git） | `launchctl bootout gui/$(id -u)/io.github.$(id -un).golink`，删掉那个 plist，再到 Tailscale 管理后台把 `go` 这台机器删掉；`rm -rf golink/` 会连短链接一起删 |
 | awake | `sudo pmset -a sleep 0 disksleep 0 womp 1 autorestart 1 tcpkeepalive 1`，原来的设置存在 `~/.hermes/portal-install/pmset-before.txt` | `sudo pmset -a sleep 1 disksleep 10 autorestart 0`，或 `sudo pmset restoredefaults` |
 
 已经装好门户的机器（包括仓库主人自己的 Mac）请优先用 `install/update.sh`，它会保留当前的语言和路由模式。直接跑 `install/install.sh` 会套用默认值，也就是中文界面和 `china` 模式。
@@ -109,6 +112,7 @@ Hermes 的版本是故意锁死的：插件是照着这个提交的插件接口�
 - Python 包走 `https://pypi.tuna.tsinghua.edu.cn/simple`（`UV_DEFAULT_INDEX`），uv 下载的 Python 解释器走南京大学镜像（`UV_PYTHON_INSTALL_MIRROR`），变量说明见 [uv 文档](https://docs.astral.sh/uv/reference/environment/)。
 - npm 包走 `https://registry.npmmirror.com`（[npmmirror](https://npmmirror.com/)）。
 - Hermes 源码依次尝试 `https://gh-proxy.com/https://github.com/NousResearch/hermes-agent.git`、`https://gitcode.com/GitHub_Trending/he/hermes-agent.git`、GitHub。前两个是第三方服务，不是官方镜像（Hermes 官方没有国内镜像，官方的装法是 `curl -fsSL https://hermesagent.com/install.sh | bash`，见[安装文档](https://hermesagent.com/docs/getting-started/installation)）。脚本不信任它们：按完整的提交哈希去取，取回来的不是这个提交就换下一个。想用自己的源，设置 `HERMES_REPO_URL` 即可，它排在最前面。
+- golink 没有现成的安装包（官方只发容器镜像），所以用 Go 编译：Go 本身是 Homebrew 的包，走上面的清华镜像；依赖模块走 `GOPROXY=https://goproxy.cn|https://mirrors.aliyun.com/goproxy/|direct`，校验走 `GOSUMDB=sum.golang.google.cn`（[goproxy.cn](https://goproxy.cn/)、[阿里云 Go 代理](https://developer.aliyun.com/mirror/goproxy)、[校验数据库说明](https://go.dev/ref/mod#checksum-database)）。编译完脚本还会核对二进制里的模块哈希是不是固定的那一个。
 
 本仓库是私有的，公共代理帮不上忙。从 GitHub 克隆太慢的话，请仓库主人发一个 `git bundle`，或者只为这一条命令开一下自己的代理。
 
@@ -127,6 +131,30 @@ Hermes 的版本是故意锁死的：插件是照着这个提交的插件接口�
 Tailscale 在大陆没有中继服务器，最近的在香港、东京、新加坡（[DERP 列表](https://login.tailscale.com/derpmap/default)）。手机和 Mac 在同一个 Wi-Fi 下，或者能直连时，这没有影响；直连不上时流量绕境外中继，看板会慢。国内用户的反馈是一般连得上、速度不稳定（[V2EX 讨论，2025-12-27](https://v2ex.com/t/1181562)），这只是个例；以上都没有在国内实测过。
 
 把看板加到手机主屏幕后可以全屏打开：iPhone 用 Safari 的“分享 > 添加到主屏幕”，安卓用 Chrome 菜单里的“添加到主屏幕”。
+
+## go 短链接
+
+`golinks` 这一步会把 Tailscale 出的 [golink](https://github.com/tailscale/golink) 跑起来，它在你的 tailnet 里是一台名叫 `go` 的机器。之后 tailnet 里的任何设备都能用短名字打开看板：
+
+| 链接 | 打开的是 |
+|---|---|
+| `http://go/hermes` | 看板首页 |
+| `http://go/chat` | 对话 |
+| `http://go/projects` | 项目看板 |
+| `http://go/reminders` | 提醒 |
+| `http://go/voice` | 手机语音页，打开就能说话 |
+| `http://go/email` | 邮件（需要 Google 账号，见“用不了的功能”） |
+
+`http://go/` 本身是一个列表页，可以在上面添加自己的短链接。golink 对 tailnet 有两个要求：打开 MagicDNS；节点的名字必须正好是 `go`（[golink README 的 MagicDNS 一节](https://github.com/tailscale/golink#magicdns)）。`http://go/` 不需要 HTTPS 证书：这里启动 golink 时带了 `-https=false`，它在 tailnet 内部用普通 HTTP 应答（tailnet 内的流量本来就是加密的），然后直接跳到看板的 HTTPS 地址。把节点加进 tailnet 的方式是打开安装脚本打印的一个登录链接，全程不用创建或粘贴任何密钥。这样登录的节点，密钥默认 180 天过期（[官方说明](https://tailscale.com/kb/1028/key-expiry)），请按脚本的提醒，在管理后台给 `go` 这台机器关掉密钥过期。
+
+不同浏览器里怎么输入：
+
+- **所有浏览器，第一次：** 输入完整的 `http://go/hermes`。只输 `go/hermes` 可能被当成搜索词。这是 golink 的 [9 号 issue](https://github.com/tailscale/golink/issues/9)，至今没有关闭；那里给出的办法就是加 `http://` 前缀，或者在末尾加斜杠（`go/hermes/`）。
+- **Chrome、Edge：** 成功打开几次之后，只输 `go/hermes` 也行。golink 的维护者在同一个 issue 里说，Chrome 解析成功几次后会记住 `go` 是个主机名。
+- **Mac 上的 Safari：** 一直带着末尾的斜杠输 `go/hermes/`，或者输 `http://go/hermes`（9 号 issue，到 2026 年 12 月仍有人反馈）。
+- **Firefox：** 在 `about:config` 里把 `browser.fixup.domainwhitelist.go` 设为 `true`；开了“仅 HTTPS 模式”的话，给 `go` 加一个例外（[golink README 的 Firefox 一节](https://github.com/tailscale/golink#firefox-configuration)）。
+- **iPhone 的 Safari、安卓的 Chrome：** 官方没有专门说手机，我们也没有在手机上试过。按 Safari 的情况来：第一次输入完整的 `http://go/hermes`，打开后加到主屏幕或收藏，以后不用再输。
+- **设备上的 Tailscale 没开：** `go` 这个名字只在 tailnet 里存在，浏览器会报错，或者跳去搜索。README 的说法是，设备要“装了 Tailscale 并且连着 tailnet”才能用。打开 Tailscale 再刷新。
 
 ## 切换语言
 
@@ -162,7 +190,7 @@ hermes gateway restart
 换一台机器就用不了的：
 
 - **邮件页和 Google 相关功能。** 邮件插件通过 Hermes 里配置的 Google 账号读 Gmail。仓库主人的账号不在你的机器上，也不该在。换成你自己的 Google 账号，也只有在境外才能用。
-- **仓库主人的快捷链接和机器。** `go/…` 链接属于他自己的 tailnet，没有安装（`golink/` 目录没有动）。项目看板里的“机器”面板只显示当前这台 Mac；想加上自己的其他机器，写进 `~/.hermes/portal.yaml`。
+- **仓库主人自己的短链接和机器。** 安装脚本会在你自己的 tailnet 里给你建一套 `go/` 短链接（见“go 短链接”）；他另外加的那些（比如 `go/paper`）是他自己的，不会带过来。项目看板里的“机器”面板只显示当前这台 Mac；想加上自己的其他机器，写进 `~/.hermes/portal.yaml`。
 - **提醒里的打电话、论文笔记、Discord 推送。** 分别依赖他的 Twilio 号码、私人笔记站和 Discord 机器人，对应的技能没有安装。提醒里选了“打电话”，报告里会写明没有拨出。
 - **模型选择里的 Claude Max。** 项目看板里有一个“Claude Max 订阅”选项，用的是他本人的 Claude 登录。请选 `auto`。
 - **两处还留着仓库主人的名字。** `hermes plugins list` 里插件作者一栏写的是“Haoming (Hermes)”，工具说明里有几个例子提到他的课程。问候语和助手对你的称呼都用 `~/.hermes/portal.yaml` 里的名字，这个文件由安装脚本生成，里面还可以写你的机器列表和语音词表（每一项的含义见 [install/templates/portal.yaml.example](install/templates/portal.yaml.example)；改完执行 `hermes gateway restart`）。还没改的地方列在 [install/PORTABILITY.md](install/PORTABILITY.md)。
@@ -185,6 +213,10 @@ hermes gateway restart
 | `brew install --cask tailscale-app` 失败 | cask 没有镜像 | 去 pkgs.tailscale.com 下载 `.pkg` 双击安装，再 `./install/install.sh --only tailscale` |
 | 装了 Tailscale 却找不到 `tailscale` 命令 | 客户端的命令行工具没装 | 菜单栏 Tailscale 图标 > Settings > CLI integration > Install Now（[说明](https://tailscale.com/kb/1080/cli)） |
 | `tailscale serve` 失败 | tailnet 没开 HTTPS | [管理后台 > DNS](https://login.tailscale.com/admin/dns)：打开 MagicDNS，再在 HTTPS Certificates 里点 Enable HTTPS（[说明](https://tailscale.com/kb/1153/enabling-https)），然后 `./install/install.sh --only tailscale` |
+| `golinks` 打印了一个 `login.tailscale.com/a/...` 链接就停了 | `go` 节点在等你把它加进 tailnet | 打开链接，用跟 Mac 同一个账号登录，点 Connect，再 `./install/install.sh --only golinks` |
+| `golinks` 提示 a machine named go already exists | 以前装过的 golink（或别的机器）占着这个名字 | [管理后台 > Machines](https://login.tailscale.com/admin/machines) 里删掉旧的 `go`，再 `./install/install.sh --only golinks` |
+| 输入 `go/hermes` 变成了搜索 | 浏览器把它当成搜索词 | 输完整的 `http://go/hermes`，或 `go/hermes/`，见“go 短链接” |
+| 某台设备打不开 `http://go/` | 那台设备没开 Tailscale，或没用 Tailscale 的 DNS | 连上 Tailscale；Mac 上是菜单栏 Tailscale > Settings > Use Tailscale DNS settings |
 | 体检 `model route FAIL` | 没填模型 key，或路由模式跟你的 key 对不上 | `cd ~/hermes-portal/litellm && uv run channels.py list`，接着 `add <供应商>`，再 `mode china` |
 | 体检 `router FAIL` | 路由没在跑 | `tail -30 ~/hermes-portal/litellm/var/litellm.log`，然后 `cd ~/hermes-portal/litellm && uv run channels.py restart` |
 | 体检 `gateway FAIL` | Hermes 网关没在跑 | `hermes gateway restart`；日志在 `~/.hermes/logs/gateway.log` 和 `gateway.error.log` |
@@ -197,4 +229,6 @@ hermes gateway restart
 
 2026-12-18 在仓库主人的 Mac 上，用一个隔离的家目录实际跑过的：按固定提交安装 Hermes；链接并启用全部八个插件；安装 LiteLLM、生成 `.env` 和 launchd plist；Hermes 的模型和 Webapp 配置；创建全部助手档案；安装技能（包括“保留你的修改”和“备份后更新”两条路）；语言设置；登录密码提示。还用这套新装的环境起了网关和路由，`doctor.sh` 确认每个插件都挂上了。通过两个国内源按固定提交克隆 Hermes，也实际跑过。
 
-没有实际跑、只做过演练（dry-run）的：**prereqs**（那台机器上 Homebrew 等工具本来就有）、**`cn` 镜像下的完整安装**、**把路由和网关注册成 launchd 服务**（测试里是手动启动的）、**region**（`channels.py mode china` 需要一把国内的 key）、**tailscale**、**awake**、**update.sh**。全部测试都不是在国内做的。这些步骤要是出问题，`--dry-run --only <步骤>` 会打印它要执行的每条命令，可以照着手动执行。
+没有实际跑、只做过演练（dry-run）的：**prereqs**（那台机器上 Homebrew 等工具本来就有）、**`cn` 镜像下的完整安装**、**把路由和网关注册成 launchd 服务**（测试里是手动启动的）、**region**（`channels.py mode china` 需要一把国内的 key）、**tailscale**、**golinks**（编译之后的部分，见下）、**awake**、**update.sh**。全部测试都不是在国内做的。这些步骤要是出问题，`--dry-run --only <步骤>` 会打印它要执行的每条命令，可以照着手动执行。
+
+2026-12-18 新加的 `golinks` 这一步：通过 `goproxy.cn` 编译 golink v1.0.0（校验走 `sum.golang.google.cn`，模块缓存是空的，在境外）实际跑过，编出来的二进制带着固定的模块哈希；生成 launchd plist，以及对着一个本地开发模式的真 golink 创建、改写、复查六个短链接，也实际跑过。这一步的其余部分只对着 `launchctl` 和 `tailscale` 的替身跑过：加载后台任务、`go` 节点的登录、`go` 这个名字经 MagicDNS 的解析、密钥过期检查，都没有在真的 tailnet 上执行过。在手机上输入短链接也没有试过。

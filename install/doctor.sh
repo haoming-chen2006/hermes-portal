@@ -12,7 +12,7 @@ TEST_MODEL=true
 for arg in "$@"; do
     case "$arg" in
         --no-model) TEST_MODEL=false ;;
-        -h|--help) sed -n '2,5p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,4p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) printf 'unknown option: %s\n' "$arg" >&2; exit 2 ;;
     esac
 done
@@ -148,6 +148,33 @@ else
         url="$("$HERMES_CMD" config get webapp.public_url 2>/dev/null || true)"
         if [ -n "$dns" ] && [ "$url" = "https://$dns" ]; then pass "webapp.public_url" "$url"
         else fail "webapp.public_url" "is '${url:-unset}', expected https://${dns:-<tailscale name>} (install/install.sh --only tailscale)"; fi
+    fi
+fi
+
+# ---- go-links (golink). FAIL only where install.sh's golinks stage ran (it leaves a marker);
+# a golink set up by hand, or none at all, is reported as WARN.
+GOLINK_PLIST="$LAUNCH_AGENTS/$GOLINK_LABEL.plist"
+if [ ! -f "$STATE_DIR/golinks" ] && [ ! -f "$GOLINK_PLIST" ]; then
+    note "golink" "not installed / 没有安装 go 短链接 (install/install.sh --only golinks)"
+else
+    if [ -f "$STATE_DIR/golinks" ]; then bad=fail; else bad=note; fi
+    if contains "$(launchctl print "gui/$(id -u)/$GOLINK_LABEL" 2>/dev/null || true)" 'state = running'; then
+        pass "golink service" "launchd job $GOLINK_LABEL running"
+    else
+        $bad "golink service" "launchd job $GOLINK_LABEL not running / 服务没有运行 (install/install.sh --only golinks; log: $REPO_REAL/golink/golink.log)"
+    fi
+    code="$(http_code "$GOLINK_URL/.help")"
+    if [ "$code" = 200 ]; then
+        pass "golink http" "$GOLINK_URL/ answers"
+        links="$(golink_export)"
+        for pair in $GOLINK_LINKS; do
+            short="${pair%%=*}"; got="$(golink_long "$links" "$short")"
+            if [ -z "${dns:-}" ]; then note "link go/$short" "-> ${got:-missing}; not compared (no Tailscale name for this Mac)"
+            elif [ "$got" = "https://$dns${pair#*=}" ]; then pass "link go/$short" "-> $got"
+            else $bad "link go/$short" "is '${got:-missing}', expected https://$dns${pair#*=} / 短链接没有指向这台机器 (install/install.sh --only golinks)"; fi
+        done
+    else
+        $bad "golink http" "$GOLINK_URL/ does not answer (HTTP $code) / 打不开: is Tailscale connected, MagicDNS on, the node named go? (install/install.sh --only golinks)"
     fi
 fi
 
