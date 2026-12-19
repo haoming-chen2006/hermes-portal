@@ -1,0 +1,28 @@
+model:
+  default: auto
+  provider: custom:autoroute
+plugins:
+  enabled:
+    - hub
+  disabled: []
+providers:
+  autoroute:
+    name: Auto Router (LiteLLM)
+    api: http://127.0.0.1:4820/v1
+    # The key is not stored here: Hermes reads it from LITELLM_MASTER_KEY in this
+    # profile's .env, which install.sh fills from ~/hermes-portal/litellm/.env.
+    key_env: LITELLM_MASTER_KEY
+    transport: chat_completions
+    default_model: auto
+    context_length: 400000
+    session_affinity_header: X-Session-Id
+skills:
+  external_dirs:
+    - ~/.hermes/skills
+  auto_load:
+    - plan
+    - humanizer
+    - document-to-action-items
+agent:
+  disabled_toolsets:
+    - delegation

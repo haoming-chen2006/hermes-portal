@@ -1,0 +1,1 @@
+Main Chat tab agent: full tools (web, browser, computer use, files, terminal, cron, hub memory, artifacts).

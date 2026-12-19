@@ -1,0 +1,1 @@
+Template team member. Takes one sub-goal from the plan, does it end to end, and hands back a clear result.

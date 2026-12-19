@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Rendered by install/install.sh into ~/Library/LaunchAgents/{{LABEL}}.plist.
+     {{REPO}} is this checkout; nothing here is a secret (keys stay in litellm/.env). -->
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>{{LABEL}}</string>
+	<key>ProgramArguments</key><array><string>{{REPO}}/litellm/run.sh</string></array>
+	<key>WorkingDirectory</key><string>{{REPO}}/litellm</string>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><true/>
+	<key>StandardOutPath</key><string>{{REPO}}/litellm/var/litellm.log</string>
+	<key>StandardErrorPath</key><string>{{REPO}}/litellm/var/litellm.log</string>
+</dict>
+</plist>

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bits explorer</title>
+<style>
+  :root {
+    --bg: #fbfbfd; --surface: #ffffff; --text: #1d1d22; --muted: #6b6b76; --line: #e3e3ea;
+    --accent: #2f6fde; --accent-soft: #e8f0ff; --good: #1f9d55; --bad: #d64545; --radius: 14px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141418; --surface: #1d1d23; --text: #ececf1; --muted: #9a9aa6; --line: #2e2e37;
+            --accent: #6aa2ff; --accent-soft: #1f2a40; --good: #4cc38a; --bad: #ff7a7a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 28px 16px 64px; }
+  h1 { font-size: 1.7rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0 0 24px; }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+            padding: 20px; margin-bottom: 18px; }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .bits { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 14px; }
+  .bit { width: 48px; height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg);
+         color: var(--text); font: 600 1.3rem ui-monospace, Menlo, monospace; cursor: pointer;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .bit small { font: 500 .62rem ui-monospace, Menlo, monospace; color: var(--muted); }
+  .bit.on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .bit.sign small { color: var(--bad); }
+  .readout { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .card b { display: block; font: 600 1.4rem ui-monospace, Menlo, monospace; }
+  .card span { color: var(--muted); font-size: .8rem; }
+  button.action { border: 1px solid var(--line); background: var(--surface); color: var(--text);
+                  border-radius: 9px; padding: 7px 12px; font: inherit; cursor: pointer; }
+  button.action:hover { border-color: var(--accent); }
+  .q { margin: 0 0 14px; }
+  .choices { display: grid; gap: 8px; margin-top: 8px; }
+  .choice { text-align: left; border: 1px solid var(--line); background: var(--bg); color: var(--text);
+            border-radius: 10px; padding: 9px 12px; font: inherit; cursor: pointer; }
+  .choice.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, transparent); }
+  .choice.wrong { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+  .why { color: var(--muted); font-size: .92rem; margin-top: 6px; }
+  .score { font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bits explorer</h1>
+  <p class="lede">Tap bits to flip them. The same 8 bits mean different numbers depending on how you read them.</p>
+
+  <section aria-labelledby="explore">
+    <h2 id="explore">1 · Explore</h2>
+    <div class="bits" id="bits" role="group" aria-label="8-bit pattern"></div>
+    <div class="readout">
+      <div class="card"><b id="unsigned">0</b><span>unsigned</span></div>
+      <div class="card"><b id="signed">0</b><span>two's complement</span></div>
+      <div class="card"><b id="hex">0x00</b><span>hex</span></div>
+    </div>
+    <p style="margin:14px 0 0"><button class="action" id="negate">Negate (flip all, add 1)</button>
+      <button class="action" id="reset">Reset</button></p>
+  </section>
+
+  <section aria-labelledby="check">
+    <h2 id="check">2 · Check yourself <span class="score" id="score"></span></h2>
+    <div id="quiz"></div>
+  </section>
+</main>
+
+<script>
+  // State lives in memory only: browser storage is blocked in the Studio sandbox.
+  const N = 8;
+  let bits = Array(N).fill(0);
+
+  const $ = id => document.getElementById(id);
+  const toUnsigned = b => b.reduce((acc, bit) => acc * 2 + bit, 0);
+  const toSigned = b => toUnsigned(b) - (b[0] ? 2 ** N : 0);
+
+  function render() {
+    $('bits').replaceChildren(...bits.map((bit, i) => {
+      const el = document.createElement('button');
+      el.className = 'bit' + (bit ? ' on' : '') + (i === 0 ? ' sign' : '');
+      el.setAttribute('aria-pressed', String(Boolean(bit)));
+      el.innerHTML = `${bit}<small>${i === 0 ? '−2⁷' : '2' + superscript(N - 1 - i)}</small>`;
+      el.onclick = () => { bits[i] ^= 1; render(); };
+      return el;
+    }));
+    $('unsigned').textContent = toUnsigned(bits);
+    $('signed').textContent = toSigned(bits);
+    $('hex').textContent = '0x' + toUnsigned(bits).toString(16).toUpperCase().padStart(2, '0');
+  }
+  const superscript = n => String(n).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
+
+  $('negate').onclick = () => {
+    const v = (2 ** N - toUnsigned(bits)) % 2 ** N;
+    bits = v.toString(2).padStart(N, '0').split('').map(Number);
+    render();
+  };
+  $('reset').onclick = () => { bits = Array(N).fill(0); render(); };
+
+  const QUIZ = [
+    { q: 'What is 1111 1111 in 8-bit two\'s complement?', choices: ['255', '−1', '−127', '−128'], answer: 1,
+      why: 'The sign bit is worth −128; the other seven add 127. −128 + 127 = −1.' },
+    { q: 'Which 8-bit value has no positive counterpart?', choices: ['−1', '0', '−128', '127'], answer: 2,
+      why: 'The range is −128…127, so negating −128 overflows back to −128.' },
+    { q: 'To negate x in two\'s complement you…', choices: ['flip the sign bit', 'flip all bits', 'flip all bits, then add 1', 'subtract 128'], answer: 2,
+      why: '~x + 1 = −x, because x + ~x is all ones, which is −1.' }
+  ];
+  let correct = 0, answered = 0;
+  $('quiz').replaceChildren(...QUIZ.map(item => {
+    const box = document.createElement('div');
+    box.className = 'q';
+    box.innerHTML = `<div>${item.q}</div><div class="choices"></div><div class="why" hidden></div>`;
+    item.choices.forEach((text, i) => {
+      const c = document.createElement('button');
+      c.className = 'choice';
+      c.textContent = text;
+      c.onclick = () => {
+        if (box.dataset.done) return;
+        box.dataset.done = '1';
+        answered++;
+        if (i === item.answer) correct++;
+        c.classList.add(i === item.answer ? 'right' : 'wrong');
+        box.querySelectorAll('.choice')[item.answer].classList.add('right');
+        const why = box.querySelector('.why');
+        why.textContent = (i === item.answer ? 'Correct. ' : 'Not quite. ') + item.why;
+        why.hidden = false;
+        $('score').textContent = `· ${correct}/${answered}`;
+      };
+      box.querySelector('.choices').appendChild(c);
+    });
+    return box;
+  }));
+
+  render();
+</script>
+</body>
+</html>

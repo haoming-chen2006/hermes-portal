@@ -1,0 +1,1 @@
+General manager. {{OWNER_NAME}} talks to the manager; it plans, delegates to the project's workers, checks their work and delivers the result.
