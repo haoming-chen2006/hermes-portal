@@ -22,6 +22,7 @@ import {
   STATUSBAR_AREAS,
   Textarea,
   Tip,
+  useI18n,
   useMutation,
   useQuery,
   useQueryClient
@@ -41,6 +42,139 @@ const LANES = [
 const LANE_BY_ID = Object.fromEntries(LANES.map(l => [l.id, l]))
 
 let rest = null
+
+// ---------------------------------------------------------------- i18n
+// English source strings are the keys. Missing entries fall back to English.
+const ZH = {
+  'Email': '邮件',
+  'Open Email': '打开邮件',
+  'Urgent': '紧急',
+  'Needs reply': '待回复',
+  'FYI': '知悉',
+  'Low priority': '低优先级',
+  'now': '刚刚',
+  '{0}m': '{0} 分钟前',
+  '{0}h': '{0} 小时前',
+  '{0}d': '{0} 天前',
+  'today {0}': '今天 {0}',
+  'yesterday {0}': '昨天 {0}',
+  'tomorrow {0}': '明天 {0}',
+  'Sent': '已发送',
+  'Archived': '已归档',
+  'Draft ready': '草稿已备好',
+  'Waiting on them': '等待对方回复',
+  'Me': '我',
+  'You': '你',
+  '(no text)': '（无正文）',
+  '(no subject)': '（无主题）',
+  '{0} earlier message': '更早的 {0} 封邮件',
+  '{0} earlier messages': '更早的 {0} 封邮件',
+  'Draft not saved': '草稿未保存',
+  'Could not regenerate': '无法重新生成',
+  'Reply sent': '回复已发送',
+  'To {0}': '收件人：{0}',
+  'Instruction for Hermes': '给 Hermes 的指示',
+  'Ask Hermes to change it: shorter, decline politely, propose Tuesday…': '让 Hermes 修改：短一点、礼貌拒绝、提议周二…',
+  'Tell Hermes what to say (optional)': '告诉 Hermes 要说什么（可选）',
+  'Writing…': '正在撰写…',
+  'Regenerate': '重新生成',
+  'Draft with Hermes': '让 Hermes 起草',
+  'No draft': '暂无草稿',
+  ' This is an automated sender, so Hermes did not draft a reply.': ' 这是自动发送的邮件，Hermes 没有起草回复。',
+  ' Hermes did not draft a reply for this one.': ' Hermes 没有为这封邮件起草回复。',
+  ' Hermes judged that this does not need a reply.': ' Hermes 判断这封邮件无需回复。',
+  'Write my own': '自己写',
+  'Saving…': '正在保存…',
+  'Unsaved changes': '有未保存的更改',
+  'Saved to Gmail drafts': '已保存到 Gmail 草稿',
+  'Saved to Gmail drafts · just now': '已保存到 Gmail 草稿 · 刚刚',
+  'Saved to Gmail drafts · {0} ago': '已保存到 Gmail 草稿 · {0}',
+  'Not saved yet': '尚未保存',
+  'Reply': '回复',
+  'to {0}': '收件人：{0}',
+  'Reply draft': '回复草稿',
+  'Hermes is rewriting the draft…': 'Hermes 正在重写草稿…',
+  'Send…': '发送…',
+  'Save draft': '保存草稿',
+  ' save  ': ' 保存  ',
+  ' send': ' 发送',
+  'Sending…': '正在发送…',
+  'Send now': '立即发送',
+  'To {0} · {1}': '收件人：{0} · {1}',
+  'Send this reply from your Gmail?': '从你的 Gmail 发送这封回复？',
+  'Back to list': '返回列表',
+  'Move back to Inbox': '移回收件箱',
+  'Archive in Gmail (E)': '在 Gmail 中归档 (E)',
+  'Unarchive': '取消归档',
+  'Archive': '归档',
+  'Open the thread in Gmail (O)': '在 Gmail 中打开会话 (O)',
+  'Why it’s here': '归入此类的原因',
+  'Opening thread…': '正在打开邮件…',
+  'Could not load this thread': '无法加载这封邮件',
+  'Try again': '重试',
+  'Triaging…': '正在整理…',
+  'Run triage now': '立即整理',
+  'Digest updated': '摘要已更新',
+  '{0} emails triaged': '已整理 {0} 封邮件',
+  'Triage run failed': '整理失败',
+  'Could not start triage': '无法开始整理',
+  'Undo': '撤销',
+  'Archived “{0}”': '已归档“{0}”',
+  'Archive failed': '归档失败',
+  'Unarchive failed': '取消归档失败',
+  'Reading today’s digest': '正在读取今日摘要',
+  'The Email backend did not answer': '邮件后端没有响应',
+  'Hermes is reading your inbox': 'Hermes 正在阅读你的收件箱',
+  'No digest yet': '还没有摘要',
+  'The first triage takes a few minutes: it reads today’s mail, labels each thread, and drafts replies into Gmail.': '首次整理需要几分钟：读取今天的邮件、为每封邮件分类，并把回复草稿存入 Gmail。',
+  'Hermes triages your inbox every morning (next: {0}). Run it now to see today’s mail sorted by what needs you.': 'Hermes 每天早上整理你的收件箱（下次：{0}）。现在运行，即可按轻重缓急查看今天的邮件。',
+  'Hermes triages your inbox every morning. Run it now to see today’s mail sorted by what needs you.': 'Hermes 每天早上整理你的收件箱。现在运行，即可按轻重缓急查看今天的邮件。',
+  'Triaged emails': '已整理的邮件',
+  'Nothing left in today’s digest': '今日摘要已全部处理',
+  '{0} handled today.': '今天已处理 {0} 封。',
+  'Hermes found nothing that needs you.': 'Hermes 没有发现需要你处理的邮件。',
+  'No urgent email today.': '今天没有紧急邮件。',
+  'No needs reply email today.': '今天没有待回复的邮件。',
+  'No fyi email today.': '今天没有知悉类邮件。',
+  'No low priority email today.': '今天没有低优先级邮件。',
+  'Handled': '已处理',
+  ' move ': ' 移动 ',
+  ' archive ': ' 归档 ',
+  ' reply ': ' 回复 ',
+  'Select an email to read it and review the draft.': '选择一封邮件即可阅读并审阅草稿。',
+  'Last digest {0} · {1} threads': '上次摘要：{0} · {1} 封',
+  'Triaged {0} · {1} threads': '整理于 {0} · {1} 封',
+  'Last digest {0} · {1} threads (more not shown)': '上次摘要：{0} · {1} 封（另有未显示）',
+  'Triaged {0} · {1} threads (more not shown)': '整理于 {0} · {1} 封（另有未显示）',
+  'Next run {0}': '下次运行：{0}',
+  'Hermes is re-reading your inbox. The digest refreshes when it finishes (usually 2–5 min).': 'Hermes 正在重新阅读你的收件箱，完成后摘要会自动刷新（通常 2–5 分钟）。',
+  'Focus': '重点',
+  'Email: {0} urgent, {1} need a reply': '邮件：{0} 封紧急，{1} 封待回复',
+  'No digest yet. Run triage first.': '还没有摘要，请先运行整理。',
+  'That email is not in today\'s digest.': '这封邮件不在今天的摘要中。',
+  'Gmail authorization expired. Re-run the google-workspace setup.': 'Gmail 授权已过期，请重新运行 google-workspace 设置。',
+  'No triage cron job is configured (data/config.json).': '尚未配置整理邮件的定时任务（data/config.json）。',
+  'Draft is empty.': '草稿为空。',
+  'The model returned an empty draft.': '模型返回了空草稿。',
+  'Sending requires explicit confirmation.': '发送前需要明确确认。',
+  'This reply was already sent.': '这封回复已经发送过了。',
+  'No Gmail draft to send. Save the draft first.': '没有可发送的 Gmail 草稿，请先保存草稿。',
+  'Not classified by the triage run.': '本次整理未对其分类。'
+}
+let LOCALE = 'en'
+const isZh = () => String(LOCALE).toLowerCase().startsWith('zh')
+/** Translate an English UI string; `{0}`, `{1}` are filled from args. */
+const tr = (s, ...args) => {
+  let out = (isZh() && ZH[s]) || s
+  args.forEach((a, i) => { out = out.replaceAll(`{${i}}`, String(a)) })
+  return out
+}
+/** Wrap a registered root component: tracks the app locale and remounts on a switch. */
+const localized = Component => props => {
+  const { locale } = useI18n()
+  LOCALE = locale
+  return h(Component, { ...props, key: locale })
+}
 
 const api = {
   digest: () => rest('/digest'),
@@ -65,24 +199,24 @@ const errText = err => {
   const raw = err instanceof Error ? err.message : String(err)
   const m = raw.match(/"detail"\s*:\s*"([^"]+)"/)
 
-  return m ? m[1] : raw.replace(/^\d{3}:\s*/, '')
+  return tr(m ? m[1] : raw.replace(/^\d{3}:\s*/, ''))
 }
 
 function age(iso) {
   const ms = Date.now() - new Date(iso).getTime()
   const min = Math.max(0, Math.round(ms / 60000))
 
-  if (min < 1) return 'now'
-  if (min < 60) return `${min}m`
+  if (min < 1) return tr('now')
+  if (min < 60) return tr('{0}m', min)
   const hr = Math.round(min / 60)
-  if (hr < 24) return `${hr}h`
+  if (hr < 24) return tr('{0}h', hr)
   const d = Math.round(hr / 24)
 
-  return d < 7 ? `${d}d` : new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return d < 7 ? tr('{0}d', d) : new Date(iso).toLocaleDateString(isZh() ? 'zh-CN' : undefined, { month: 'short', day: 'numeric' })
 }
 
 const fmtTime = iso =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  new Date(iso).toLocaleTimeString(isZh() ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })
 
 function fmtWhen(iso) {
   const d = new Date(iso)
@@ -90,10 +224,10 @@ function fmtWhen(iso) {
   const sameDay = d.toDateString() === today.toDateString()
   const yest = new Date(today.getTime() - 86400000).toDateString() === d.toDateString()
 
-  if (sameDay) return `today ${fmtTime(iso)}`
-  if (yest) return `yesterday ${fmtTime(iso)}`
+  if (sameDay) return tr('today {0}', fmtTime(iso))
+  if (yest) return tr('yesterday {0}', fmtTime(iso))
 
-  return d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return d.toLocaleString(isZh() ? 'zh-CN' : undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 function fmtNext(iso) {
@@ -101,9 +235,10 @@ function fmtNext(iso) {
   const d = new Date(iso)
   const tomorrow = new Date(Date.now() + 86400000).toDateString() === d.toDateString()
   const today = new Date().toDateString() === d.toDateString()
-  const day = today ? 'today' : tomorrow ? 'tomorrow' : d.toLocaleDateString(undefined, { weekday: 'short' })
+  if (today) return tr('today {0}', fmtTime(iso))
+  if (tomorrow) return tr('tomorrow {0}', fmtTime(iso))
 
-  return `${day} ${fmtTime(iso)}`
+  return `${d.toLocaleDateString(isZh() ? 'zh-CN' : undefined, { weekday: 'short' })} ${fmtTime(iso)}`
 }
 
 const isDone = item => Boolean(item.state?.archived_at || item.state?.sent_at)
@@ -179,7 +314,7 @@ function LaneHeader({ lane, count, collapsed, onToggle }) {
       'aria-expanded': !collapsed
     },
     h('span', { className: 'ib-dot' }),
-    h('span', { className: 'ib-lane-name' }, lane.label),
+    h('span', { className: 'ib-lane-name' }, tr(lane.label)),
     h('span', { className: 'ib-lane-count' }, count),
     h(Codicon, { className: 'ib-lane-caret', name: collapsed ? 'chevron-right' : 'chevron-down', size: '0.8rem' })
   )
@@ -212,19 +347,19 @@ function Row({ item, selected, onSelect }) {
         : null,
       h('span', { className: 'ib-row-age' }, age(item.received))
     ),
-    h('div', { className: 'ib-row-subject' }, item.subject),
-    item.label !== 'low' && item.reason ? h('div', { className: 'ib-row-reason' }, item.reason) : null,
+    h('div', { className: 'ib-row-subject' }, tr(item.subject)),
+    item.label !== 'low' && item.reason ? h('div', { className: 'ib-row-reason' }, tr(item.reason)) : null,
     h(
       'div',
       { className: 'ib-row-tags' },
       item.state?.sent_at
-        ? h('span', { className: 'ib-tag is-ok' }, h(Codicon, { name: 'check', size: '0.7rem' }), 'Sent')
+        ? h('span', { className: 'ib-tag is-ok' }, h(Codicon, { name: 'check', size: '0.7rem' }), tr('Sent'))
         : item.state?.archived_at
-          ? h('span', { className: 'ib-tag' }, 'Archived')
+          ? h('span', { className: 'ib-tag' }, tr('Archived'))
           : item.draft || item.state?.draft_id
-            ? h('span', { className: 'ib-tag is-draft' }, h(Codicon, { name: 'edit', size: '0.7rem' }), 'Draft ready')
+            ? h('span', { className: 'ib-tag is-draft' }, h(Codicon, { name: 'edit', size: '0.7rem' }), tr('Draft ready'))
             : null,
-      item.last_from_me && !done ? h('span', { className: 'ib-tag' }, 'Waiting on them') : null
+      item.last_from_me && !done ? h('span', { className: 'ib-tag' }, tr('Waiting on them')) : null
     )
   )
 }
@@ -240,11 +375,11 @@ function Message({ msg, collapsed, onExpand }) {
     h(
       'header',
       { className: 'ib-msg-head' },
-      h('span', { className: 'ib-avatar', style: { background: msg.from_me ? 'var(--ui-accent)' : color } }, msg.from_me ? 'Me' : initials(msg.from_name)),
+      h('span', { className: 'ib-avatar', style: { background: msg.from_me ? 'var(--ui-accent)' : color } }, msg.from_me ? tr('Me') : initials(msg.from_name)),
       h(
         'div',
         { className: 'ib-msg-who' },
-        h('span', { className: 'ib-msg-name' }, msg.from_me ? 'You' : msg.from_name),
+        h('span', { className: 'ib-msg-name' }, msg.from_me ? tr('You') : msg.from_name),
         msg.from_me ? null : h('span', { className: 'ib-msg-email' }, msg.from_email)
       ),
       h('span', { className: 'ib-msg-date' }, fmtWhen(msg.date))
@@ -254,7 +389,7 @@ function Message({ msg, collapsed, onExpand }) {
       : h(
           Fragment,
           null,
-          h('div', { className: 'ib-msg-body' }, h(Linkified, { text: msg.body || '(no text)' })),
+          h('div', { className: 'ib-msg-body' }, h(Linkified, { text: msg.body || tr('(no text)') })),
           msg.attachments?.length
             ? h(
                 'div',
@@ -280,7 +415,7 @@ function Thread({ messages }) {
           'button',
           { className: 'ib-older', onClick: () => setShowOlder(true), type: 'button' },
           h(Codicon, { name: 'unfold', size: '0.8rem' }),
-          `${older} earlier message${older > 1 ? 's' : ''}`
+          older > 1 ? tr('{0} earlier messages', older) : tr('{0} earlier message', older)
         )
       : null,
     messages.slice(older).map((m, i, arr) => {
@@ -327,7 +462,7 @@ function Composer({ item, detail, account, onSent, composerRef }) {
       setSavedAt(res.state?.draft_saved_at || new Date().toISOString())
       void qc.invalidateQueries({ queryKey: DIGEST_KEY })
     },
-    onError: err => host.notify({ kind: 'error', title: 'Draft not saved', message: errText(err) })
+    onError: err => host.notify({ kind: 'error', title: tr('Draft not saved'), message: errText(err) })
   })
 
   const regen = useMutation({
@@ -341,7 +476,7 @@ function Composer({ item, detail, account, onSent, composerRef }) {
       void qc.invalidateQueries({ queryKey: DIGEST_KEY })
       void qc.invalidateQueries({ queryKey: itemKey(item.id) })
     },
-    onError: err => host.notify({ kind: 'error', title: 'Could not regenerate', message: errText(err) })
+    onError: err => host.notify({ kind: 'error', title: tr('Could not regenerate'), message: errText(err) })
   })
 
   const dirty = text.trim() !== saved.trim()
@@ -368,7 +503,7 @@ function Composer({ item, detail, account, onSent, composerRef }) {
   const doSend = async () => {
     if (dirty) await save.mutateAsync(text)
     await api.send(item.id)
-    host.notify({ kind: 'success', title: 'Reply sent', message: `To ${item.from_name}` })
+    host.notify({ kind: 'success', title: tr('Reply sent'), message: tr('To {0}', item.from_name) })
     void qc.invalidateQueries({ queryKey: DIGEST_KEY })
     void qc.invalidateQueries({ queryKey: itemKey(item.id) })
     onSent?.()
@@ -407,17 +542,17 @@ function Composer({ item, detail, account, onSent, composerRef }) {
     },
     h(Codicon, { className: 'ib-regen-icon', name: 'wand', size: '0.85rem' }),
     h('input', {
-      'aria-label': 'Instruction for Hermes',
+      'aria-label': tr('Instruction for Hermes'),
       className: 'ib-regen-input',
       disabled: regen.isPending,
       onChange: e => setInstruction(e.target.value),
-      placeholder: open ? 'Ask Hermes to change it: shorter, decline politely, propose Tuesday…' : 'Tell Hermes what to say (optional)',
+      placeholder: open ? tr('Ask Hermes to change it: shorter, decline politely, propose Tuesday…') : tr('Tell Hermes what to say (optional)'),
       value: instruction
     }),
     h(
       Button,
       { disabled: regen.isPending, size: 'sm', type: 'submit', variant: 'secondary' },
-      regen.isPending ? 'Writing…' : open ? 'Regenerate' : 'Draft with Hermes'
+      regen.isPending ? tr('Writing…') : open ? tr('Regenerate') : tr('Draft with Hermes')
     )
   )
 
@@ -426,7 +561,7 @@ function Composer({ item, detail, account, onSent, composerRef }) {
       'section',
       { className: 'ib-composer is-sent' },
       h(Codicon, { name: 'pass-filled', size: '1rem' }),
-      h('div', null, h('strong', null, 'Reply sent'), h('span', null, ` ${fmtWhen(item.state.sent_at)}`))
+      h('div', null, h('strong', null, tr('Reply sent')), h('span', null, ` ${fmtWhen(item.state.sent_at)}`))
     )
   }
 
@@ -439,29 +574,33 @@ function Composer({ item, detail, account, onSent, composerRef }) {
       h(
         'div',
         { className: 'ib-composer-empty-text' },
-        h('strong', null, 'No draft'),
+        h('strong', null, tr('No draft')),
         h(
           'span',
           null,
           auto
-            ? ' This is an automated sender, so Hermes did not draft a reply.'
+            ? tr(' This is an automated sender, so Hermes did not draft a reply.')
             : item.label === 'urgent' || item.label === 'needs_reply'
-              ? ' Hermes did not draft a reply for this one.'
-              : ' Hermes judged that this does not need a reply.'
+              ? tr(' Hermes did not draft a reply for this one.')
+              : tr(' Hermes judged that this does not need a reply.')
         )
       ),
       regenBar,
-      h(Button, { onClick: startWriting, size: 'sm', variant: 'text' }, 'Write my own')
+      h(Button, { onClick: startWriting, size: 'sm', variant: 'text' }, tr('Write my own'))
     )
   }
 
   const status = save.isPending
-    ? 'Saving…'
+    ? tr('Saving…')
     : dirty
-      ? 'Unsaved changes'
+      ? tr('Unsaved changes')
       : hasGmailDraft || savedAt
-        ? `Saved to Gmail drafts${savedAt ? ` · ${age(savedAt) === 'now' ? 'just now' : `${age(savedAt)} ago`}` : ''}`
-        : 'Not saved yet'
+        ? !savedAt
+          ? tr('Saved to Gmail drafts')
+          : Date.now() - new Date(savedAt).getTime() < 30000
+            ? tr('Saved to Gmail drafts · just now')
+            : tr('Saved to Gmail drafts · {0} ago', age(savedAt))
+        : tr('Not saved yet')
 
   return h(
     'section',
@@ -469,12 +608,12 @@ function Composer({ item, detail, account, onSent, composerRef }) {
     h(
       'div',
       { className: 'ib-composer-head' },
-      h('span', { className: 'ib-composer-title' }, h(Codicon, { name: 'reply', size: '0.85rem' }), 'Reply'),
-      h('span', { className: 'ib-composer-to' }, detail?.draft?.to ? `to ${detail.draft.to}` : `to ${item.from_name}`),
+      h('span', { className: 'ib-composer-title' }, h(Codicon, { name: 'reply', size: '0.85rem' }), tr('Reply')),
+      h('span', { className: 'ib-composer-to' }, tr('to {0}', detail?.draft?.to || item.from_name)),
       h('span', { className: `ib-composer-status${dirty ? ' is-dirty' : ''}` }, status)
     ),
     h(Textarea, {
-      'aria-label': 'Reply draft',
+      'aria-label': tr('Reply draft'),
       className: 'ib-textarea',
       disabled: regen.isPending,
       onBlur: () => dirty && text.trim() && save.mutate(text),
@@ -486,7 +625,7 @@ function Composer({ item, detail, account, onSent, composerRef }) {
       autoCapitalize: 'sentences',
       value: text
     }),
-    regen.isPending ? h('div', { className: 'ib-regen-busy' }, h(Loader, { className: 'ib-loader-sm', type: 'rose-curve' }), 'Hermes is rewriting the draft…') : null,
+    regen.isPending ? h('div', { className: 'ib-regen-busy' }, h(Loader, { className: 'ib-loader-sm', type: 'rose-curve' }), tr('Hermes is rewriting the draft…')) : null,
     regenBar,
     h(
       'div',
@@ -495,25 +634,25 @@ function Composer({ item, detail, account, onSent, composerRef }) {
         Button,
         { disabled: !text.trim() || save.isPending || regen.isPending, onClick: () => setConfirming(true), size: 'sm' },
         h(Codicon, { name: 'send', size: '0.8rem' }),
-        'Send…'
+        tr('Send…')
       ),
       h(
         Button,
         { disabled: !dirty || !text.trim() || save.isPending, onClick: () => save.mutate(text), size: 'sm', variant: 'secondary' },
-        'Save draft'
+        tr('Save draft')
       ),
       h('span', { className: 'ib-spacer' }),
-      h('span', { className: 'ib-hint' }, h(Kbd, null, '⌘S'), ' save  ', h(Kbd, null, '⌘↵'), ' send')
+      h('span', { className: 'ib-hint' }, h(Kbd, null, '⌘S'), tr(' save  '), h(Kbd, null, '⌘↵'), tr(' send'))
     ),
     h(ConfirmDialog, {
-      busyLabel: 'Sending…',
-      confirmLabel: 'Send now',
-      description: `To ${detail?.draft?.to || `${item.from_name} <${item.from_email}>`} · ${detail?.draft?.subject || `Re: ${item.subject}`}`,
-      doneLabel: 'Sent',
+      busyLabel: tr('Sending…'),
+      confirmLabel: tr('Send now'),
+      description: tr('To {0} · {1}', detail?.draft?.to || `${item.from_name} <${item.from_email}>`, detail?.draft?.subject || `Re: ${item.subject}`),
+      doneLabel: tr('Sent'),
       onClose: () => setConfirming(false),
       onConfirm: doSend,
       open: confirming,
-      title: 'Send this reply from your Gmail?',
+      title: tr('Send this reply from your Gmail?'),
       children: h('pre', { className: 'ib-confirm-body' }, text.trim())
     })
   )
@@ -536,23 +675,23 @@ function Reader({ item, account, onArchive, onBack, composerRef, narrow }) {
       'div',
       { className: 'ib-reader-bar' },
       narrow
-        ? h(Button, { 'aria-label': 'Back to list', onClick: onBack, size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'arrow-left' }))
+        ? h(Button, { 'aria-label': tr('Back to list'), onClick: onBack, size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'arrow-left' }))
         : null,
-      h('span', { className: `ib-pill ib-tone-${item.label}` }, h('span', { className: 'ib-dot' }), lane.label),
+      h('span', { className: `ib-pill ib-tone-${item.label}` }, h('span', { className: 'ib-dot' }), tr(lane.label)),
       h('span', { className: 'ib-spacer' }),
       h(
         Tip,
-        { label: archived ? 'Move back to Inbox' : 'Archive in Gmail (E)' },
+        { label: archived ? tr('Move back to Inbox') : tr('Archive in Gmail (E)') },
         h(
           Button,
           { onClick: () => onArchive(item, !archived), size: 'sm', variant: 'ghost' },
           h(Codicon, { name: archived ? 'inbox' : 'archive', size: '0.85rem' }),
-          archived ? 'Unarchive' : 'Archive'
+          archived ? tr('Unarchive') : tr('Archive')
         )
       ),
       h(
         Tip,
-        { label: 'Open the thread in Gmail (O)' },
+        { label: tr('Open the thread in Gmail (O)') },
         h(
           Button,
           { onClick: () => openExternal(gmailUrl(account, item.thread_id, archived)), size: 'sm', variant: 'ghost' },
@@ -564,7 +703,7 @@ function Reader({ item, account, onArchive, onBack, composerRef, narrow }) {
     h(
       'div',
       { className: 'ib-reader-scroll' },
-      h('h2', { className: 'ib-subject' }, item.subject),
+      h('h2', { className: 'ib-subject' }, tr(item.subject)),
       h(
         'div',
         { className: 'ib-from' },
@@ -576,18 +715,18 @@ function Reader({ item, account, onArchive, onBack, composerRef, narrow }) {
         ? h(
             'div',
             { className: `ib-why ib-tone-${item.label}` },
-            h('div', { className: 'ib-why-label' }, h(Codicon, { name: 'lightbulb', size: '0.75rem' }), 'Why it’s here'),
-            h('div', { className: 'ib-why-reason' }, item.reason),
+            h('div', { className: 'ib-why-label' }, h(Codicon, { name: 'lightbulb', size: '0.75rem' }), tr('Why it’s here')),
+            h('div', { className: 'ib-why-reason' }, tr(item.reason)),
             item.action ? h('div', { className: 'ib-why-action' }, h(Codicon, { name: 'arrow-right', size: '0.75rem' }), item.action) : null
           )
         : null,
       detailQ.isLoading
-        ? h('div', { className: 'ib-thread-loading' }, h(Loader, { className: 'ib-loader-sm', type: 'lissajous-drift' }), 'Opening thread…')
+        ? h('div', { className: 'ib-thread-loading' }, h(Loader, { className: 'ib-loader-sm', type: 'lissajous-drift' }), tr('Opening thread…'))
         : detailQ.error
           ? h(
               ErrorState,
-              { className: 'ib-inline-error', description: errText(detailQ.error), title: 'Could not load this thread' },
-              h(Button, { onClick: () => detailQ.refetch(), size: 'sm', variant: 'secondary' }, 'Try again')
+              { className: 'ib-inline-error', description: errText(detailQ.error), title: tr('Could not load this thread') },
+              h(Button, { onClick: () => detailQ.refetch(), size: 'sm', variant: 'secondary' }, tr('Try again'))
             )
           : h(Thread, { key: item.id, messages: detail.thread.messages }),
       detailQ.isLoading ? null : h(Composer, { account, composerRef, detail, item, key: item.id })
@@ -602,7 +741,7 @@ function RunButton({ job, onStart, running }) {
     Button,
     { disabled: running || !job, onClick: onStart, size: 'sm', variant: 'secondary' },
     h(Codicon, { name: 'refresh', size: '0.8rem', spinning: running }),
-    running ? 'Triaging…' : 'Run triage now'
+    running ? tr('Triaging…') : tr('Run triage now')
   )
 }
 
@@ -636,11 +775,11 @@ function EmailPage() {
     if (!running || !data) return
     if (digest?.generated_at && digest.generated_at !== startedGen.current) {
       setRunStartedAt(null)
-      host.notify({ kind: 'success', title: 'Digest updated', message: `${digest.items.length} emails triaged` })
+      host.notify({ kind: 'success', title: tr('Digest updated'), message: tr('{0} emails triaged', digest.items.length) })
     } else if (job && !job.running && job.last_run_at && new Date(job.last_run_at).getTime() > runStartedAt + 5000) {
       setRunStartedAt(null)
       if (job.last_status && job.last_status !== 'ok') {
-        host.notify({ kind: 'error', title: 'Triage run failed', message: job.last_error || job.last_status })
+        host.notify({ kind: 'error', title: tr('Triage run failed'), message: job.last_error || job.last_status })
       }
     } else if (Date.now() - runStartedAt > 15 * 60_000) {
       setRunStartedAt(null)
@@ -655,7 +794,7 @@ function EmailPage() {
     },
     onError: err => {
       setRunStartedAt(null)
-      host.notify({ kind: 'error', title: 'Could not start triage', message: errText(err) })
+      host.notify({ kind: 'error', title: tr('Could not start triage'), message: errText(err) })
     }
   })
 
@@ -721,14 +860,14 @@ function EmailPage() {
       await (toArchive ? api.archive(item.id) : api.unarchive(item.id))
       if (toArchive) {
         host.notify({
-          action: { label: 'Undo', onClick: () => void archive(item, false).then(() => setSelectedId(item.id)) },
+          action: { label: tr('Undo'), onClick: () => void archive(item, false).then(() => setSelectedId(item.id)) },
           kind: 'info',
-          message: `Archived “${item.subject.slice(0, 60)}”`
+          message: tr('Archived “{0}”', item.subject.slice(0, 60))
         })
       }
     } catch (err) {
       setItemState(item.id, { archived_at: toArchive ? null : item.state?.archived_at })
-      host.notify({ kind: 'error', title: toArchive ? 'Archive failed' : 'Unarchive failed', message: errText(err) })
+      host.notify({ kind: 'error', title: toArchive ? tr('Archive failed') : tr('Unarchive failed'), message: errText(err) })
     } finally {
       void qc.invalidateQueries({ queryKey: DIGEST_KEY })
     }
@@ -757,15 +896,15 @@ function EmailPage() {
   // ------------------------------------------------ states
   let body
   if (digestQ.isLoading) {
-    body = h('div', { className: 'ib-center' }, h(Loader, { className: 'ib-loader-lg', type: 'lemniscate-bloom' }), h('span', { className: 'ib-muted' }, 'Reading today’s digest'))
+    body = h('div', { className: 'ib-center' }, h(Loader, { className: 'ib-loader-lg', type: 'lemniscate-bloom' }), h('span', { className: 'ib-muted' }, tr('Reading today’s digest')))
   } else if (digestQ.error) {
     body = h(
       'div',
       { className: 'ib-center' },
       h(
         ErrorState,
-        { description: errText(digestQ.error), title: 'The Email backend did not answer' },
-        h(Button, { onClick: () => digestQ.refetch(), size: 'sm', variant: 'secondary' }, 'Try again')
+        { description: errText(digestQ.error), title: tr('The Email backend did not answer') },
+        h(Button, { onClick: () => digestQ.refetch(), size: 'sm', variant: 'secondary' }, tr('Try again'))
       )
     )
   } else if (!digest) {
@@ -773,13 +912,15 @@ function EmailPage() {
       'div',
       { className: 'ib-center ib-welcome' },
       h(Codicon, { className: 'ib-welcome-icon', name: 'mail', size: '2rem' }),
-      h('h3', null, busy ? 'Hermes is reading your inbox' : 'No digest yet'),
+      h('h3', null, busy ? tr('Hermes is reading your inbox') : tr('No digest yet')),
       h(
         'p',
         null,
         busy
-          ? 'The first triage takes a few minutes: it reads today’s mail, labels each thread, and drafts replies into Gmail.'
-          : `Hermes triages your inbox every morning${job?.next_run_at ? ` (next: ${fmtNext(job.next_run_at)})` : ''}. Run it now to see today’s mail sorted by what needs you.`
+          ? tr('The first triage takes a few minutes: it reads today’s mail, labels each thread, and drafts replies into Gmail.')
+          : job?.next_run_at
+            ? tr('Hermes triages your inbox every morning (next: {0}). Run it now to see today’s mail sorted by what needs you.', fmtNext(job.next_run_at))
+            : tr('Hermes triages your inbox every morning. Run it now to see today’s mail sorted by what needs you.')
       ),
       busy ? h(Loader, { className: 'ib-loader-lg', type: 'lemniscate-bloom' }) : h(RunButton, { job, onStart: () => runMut.mutate(), running: busy })
     )
@@ -787,14 +928,14 @@ function EmailPage() {
     const listEmpty = active.length === 0
     const list = h(
       'div',
-      { className: 'ib-list', role: 'listbox', 'aria-label': 'Triaged emails' },
+      { className: 'ib-list', role: 'listbox', 'aria-label': tr('Triaged emails') },
       listEmpty && !showDone
         ? h(
             'div',
             { className: 'ib-zero' },
             h(Codicon, { name: 'check-all', size: '1.4rem' }),
-            h('strong', null, 'Nothing left in today’s digest'),
-            h('span', null, done.length ? `${done.length} handled today.` : 'Hermes found nothing that needs you.')
+            h('strong', null, tr('Nothing left in today’s digest')),
+            h('span', null, done.length ? tr('{0} handled today.', done.length) : tr('Hermes found nothing that needs you.'))
           )
         : null,
       lanes.map(({ lane, items: laneItems, collapsed: isCollapsed }) =>
@@ -813,7 +954,7 @@ function EmailPage() {
                 ? null
                 : laneItems.length
                   ? laneItems.map(it => h(Row, { item: it, key: it.id, onSelect: select, selected: it.id === selectedId }))
-                  : h('div', { className: 'ib-lane-empty' }, `No ${lane.label.toLowerCase()} email today.`)
+                  : h('div', { className: 'ib-lane-empty' }, tr(`No ${lane.label.toLowerCase()} email today.`))
             )
       ),
       done.length
@@ -824,14 +965,14 @@ function EmailPage() {
               'button',
               { className: 'ib-lane-head ib-tone-done', onClick: () => setShowDone(s => !s), type: 'button' },
               h(Codicon, { name: 'check', size: '0.75rem' }),
-              h('span', { className: 'ib-lane-name' }, 'Handled'),
+              h('span', { className: 'ib-lane-name' }, tr('Handled')),
               h('span', { className: 'ib-lane-count' }, done.length),
               h(Codicon, { className: 'ib-lane-caret', name: showDone ? 'chevron-down' : 'chevron-right', size: '0.8rem' })
             ),
             showDone ? done.map(it => h(Row, { item: it, key: it.id, onSelect: select, selected: it.id === selectedId })) : null
           )
         : null,
-      h('div', { className: 'ib-keys' }, h(Kbd, null, 'j'), h(Kbd, null, 'k'), ' move ', h(Kbd, null, 'e'), ' archive ', h(Kbd, null, 'r'), ' reply ', h(Kbd, null, 'o'), ' Gmail')
+      h('div', { className: 'ib-keys' }, h(Kbd, null, 'j'), h(Kbd, null, 'k'), tr(' move '), h(Kbd, null, 'e'), tr(' archive '), h(Kbd, null, 'r'), tr(' reply '), h(Kbd, null, 'o'), ' Gmail')
     )
 
     const reader = selected
@@ -848,7 +989,7 @@ function EmailPage() {
           'div',
           { className: 'ib-reader ib-reader-empty' },
           h(Codicon, { name: 'mail', size: '1.6rem' }),
-          h('span', null, 'Select an email to read it and review the draft.')
+          h('span', null, tr('Select an email to read it and review the draft.'))
         )
 
     body = h(
@@ -876,21 +1017,25 @@ function EmailPage() {
         h(
           'div',
           { className: 'ib-title' },
-          h('h1', null, 'Email'),
+          h('h1', null, tr('Email')),
           h(
             'span',
             { className: `ib-meta${stale ? ' is-stale' : ''}` },
             generated
-              ? `${stale ? 'Last digest ' : 'Triaged '}${fmtWhen(generated)} · ${digest.coverage?.scanned ?? items.length} threads${digest.coverage?.truncated ? ' (more not shown)' : ''}`
+              ? tr(
+                  `${stale ? 'Last digest {0} · {1} threads' : 'Triaged {0} · {1} threads'}${digest.coverage?.truncated ? ' (more not shown)' : ''}`,
+                  fmtWhen(generated),
+                  digest.coverage?.scanned ?? items.length
+                )
               : null
           )
         ),
         h('span', { className: 'ib-spacer' }),
-        job?.next_run_at && !busy ? h('span', { className: 'ib-meta ib-hide-narrow' }, `Next run ${fmtNext(job.next_run_at)}`) : null,
+        job?.next_run_at && !busy ? h('span', { className: 'ib-meta ib-hide-narrow' }, tr('Next run {0}', fmtNext(job.next_run_at))) : null,
         digest || busy ? h(RunButton, { job, onStart: () => runMut.mutate(), running: busy }) : null
       ),
       busy && digest
-        ? h('div', { className: 'ib-banner' }, h(Loader, { className: 'ib-loader-sm', type: 'rose-curve' }), 'Hermes is re-reading your inbox. The digest refreshes when it finishes (usually 2–5 min).')
+        ? h('div', { className: 'ib-banner' }, h(Loader, { className: 'ib-loader-sm', type: 'rose-curve' }), tr('Hermes is re-reading your inbox. The digest refreshes when it finishes (usually 2–5 min).'))
         : null,
       digest?.summary ? h('p', { className: 'ib-summary' }, digest.summary) : null,
       digest
@@ -901,7 +1046,7 @@ function EmailPage() {
               'button',
               { 'aria-selected': !filter, className: `ib-count is-all${!filter ? ' is-on' : ''}`, onClick: () => setFilter(null), role: 'tab', type: 'button' },
               h('span', { className: 'ib-count-n' }, counts.urgent + counts.needs_reply + counts.fyi),
-              h('span', { className: 'ib-count-l' }, 'Focus')
+              h('span', { className: 'ib-count-l' }, tr('Focus'))
             ),
             LANES.map(l =>
               h(
@@ -915,7 +1060,7 @@ function EmailPage() {
                   type: 'button'
                 },
                 h('span', { className: 'ib-count-n' }, counts[l.id]),
-                h('span', { className: 'ib-count-l' }, h('span', { className: 'ib-dot' }), l.label)
+                h('span', { className: 'ib-count-l' }, h('span', { className: 'ib-dot' }), tr(l.label))
               )
             )
           )
@@ -936,7 +1081,7 @@ function UrgentPill() {
 
   return h(
     Tip,
-    { label: `Email: ${urgent} urgent, ${reply} need a reply` },
+    { label: tr('Email: {0} urgent, {1} need a reply', urgent, reply) },
     h(
       'button',
       { className: 'ib-statuspill', onClick: () => host.navigate(PATH), type: 'button' },
@@ -1090,6 +1235,9 @@ const CSS = `
 
 // ---------------------------------------------------------------- plugin
 
+const LocalizedEmailPage = localized(EmailPage)
+const LocalizedUrgentPill = localized(UrgentPill)
+
 export default {
   id: 'inbox',
   name: 'Email',
@@ -1103,15 +1251,29 @@ export default {
     document.head.appendChild(style)
     ctx.onDispose(() => style.remove())
 
+    ctx.i18n.register({ en: { loc: 'en' }, zh: { loc: 'zh' }, 'zh-hant': { loc: 'zh' } })
+    LOCALE = ctx.i18n.t('loc')
+
     ctx.registerMany([
-      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(EmailPage) },
-      { id: 'nav', area: SIDEBAR_NAV_AREA, order: 45, data: { codicon: 'mail', label: 'Email', path: PATH } },
+      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(LocalizedEmailPage) },
+      { id: 'count', area: STATUSBAR_AREAS.right, order: 79, render: () => h(LocalizedUrgentPill) }
+    ])
+
+    // Plain-string labels are read at registration, so they are re-registered when the app language changes.
+    const registerLabels = () => ctx.registerMany([
+      { id: 'nav', area: SIDEBAR_NAV_AREA, order: 45, data: { codicon: 'mail', label: tr('Email'), path: PATH } },
       {
         id: 'open',
         area: PALETTE_AREA,
-        data: { id: 'inbox.open', label: 'Open Email', keywords: ['email', 'mail', 'inbox', 'gmail', 'triage'], run: () => host.navigate(PATH) }
-      },
-      { id: 'count', area: STATUSBAR_AREAS.right, order: 79, render: () => h(UrgentPill) }
+        data: { id: 'inbox.open', label: tr('Open Email'), keywords: ['email', 'mail', 'inbox', 'gmail', 'triage'], run: () => host.navigate(PATH) }
+      }
     ])
+
+    let disposeLabels = registerLabels()
+    ctx.i18n.onLocaleChange(() => {
+      LOCALE = ctx.i18n.t('loc')
+      disposeLabels()
+      disposeLabels = registerLabels()
+    })
   }
 }

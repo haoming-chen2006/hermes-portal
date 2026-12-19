@@ -14,9 +14,14 @@ const els = {
   profileChip: $('profileChip'), profileName: $('profileName'), greeting: $('greeting')
 }
 
-const STOP_PHRASES = /^(stop|stop listening|never ?mind|goodbye|good bye|bye|cancel|that'?s all|thanks,? that'?s all|thank you,? that'?s all)$/i
+// English and Chinese are both recognised whatever the app language is (Whisper may write either script).
+const STOP_PHRASES = /^(stop|stop listening|never ?mind|goodbye|good bye|bye|cancel|that'?s all|thanks,? that'?s all|thank you,? that'?s all|停|停止|停下|停一下|别听了|別聽了|不用了|算了|没事了|沒事了|再见|再見|拜拜|取消|(?:(?:好的?|谢谢|謝謝)[，, ]?)?就(?:这|這)(?:样|樣|些)吧?)$/i
 // Ends a conversation wherever it appears in the transcript; any other words in the same utterance are still sent.
-const END_PHRASE = /\b(conversation(?:'s)? (?:is )?over|end (?:the |this )?conversation|over and out)\b[.!,]?/i
+// Chinese: “结束对话” / “对话结束” (also 聊天, 通话).
+const END_PHRASE = /(?:\b(conversation(?:'s)? (?:is )?over|end (?:the |this )?conversation|over and out)\b[.!,]?|(?:(?:结束|結束)(?:这次|這次|本次)?(?:对话|對話|聊天|通话|通話)|(?:对话|對話|聊天|通话|通話)(?:到此)?(?:结束|結束)了?)[。！，.!,]?)/i
+const CJK = /[\u3400-\u9fff]/g
+// Roughly "words" in an utterance: Latin words, plus two Chinese characters counted as one.
+const wordCount = text => text.split(/\s+/).filter(w => /\w/.test(w)).length + Math.floor((text.match(CJK) || []).length / 2)
 const SILENCE_END_MS = 850
 const NO_SPEECH_MS = 7000
 // In conversation mode the mic stays open; the recorder restarts on this cadence so silence never piles up in one clip.
@@ -50,6 +55,173 @@ const S = {
 
 if (EMBED) document.documentElement.classList.add('embed'), els.app.classList.add('embed')
 
+// ---------------------------------------------------------------- i18n
+// English source strings are the keys. Missing entries fall back to English. Static text in index.html
+// is marked data-i18n (text), data-i18n-html (markup) or data-i18n-attr="title aria-label …" and keyed
+// by its own English content.
+const ZH = {
+  'Hermes Voice': 'Hermes 语音',
+  // header + today
+  'Open the full Webapp': '打开完整版 Webapp',
+  'Who you are talking to': '当前对话的智能体',
+  'New conversation': '新对话',
+  Menu: '菜单',
+  Today: '今日',
+  "Show or hide today's summary": '显示或收起今日概览',
+  'Brief me': '播报概览',
+  'Up late, Haoming': '夜深了，Haoming',
+  'Morning, Haoming': '早上好，Haoming',
+  'Afternoon, Haoming': '下午好，Haoming',
+  'Evening, Haoming': '晚上好，Haoming',
+  // dock
+  'Type to Hermes…': '给 Hermes 发消息…',
+  Message: '消息',
+  Send: '发送',
+  'Type instead': '改用打字',
+  Type: '打字',
+  Talk: '说话',
+  'Stop listening and send': '停止收听并发送',
+  Working: '处理中',
+  Stop: '停止',
+  'Interrupt and talk': '打断并说话',
+  'Conversation mode': '连续对话',
+  'Conversation mode: the mic stays on and listens after every reply. Say “conversation over” to end.':
+    '连续对话：麦克风保持开启，每次回答后继续听。说“结束对话”即可结束。',
+  Conversation: '连续对话',
+  'Tap anywhere to talk': '点任意位置开始说话',
+  'iPhone needs one tap before a page may use the mic and speaker.': 'iPhone 需要先点一下，页面才能使用麦克风和扬声器。',
+  // status line
+  'Tap to start talking · say “conversation over” to end': '点一下开始说话 · 说“结束对话”即可结束',
+  'Tap to talk · hold for push-to-talk': '点一下说话 · 按住可对讲',
+  'Listening… release to send': '正在听… 松开发送',
+  'Listening · say “conversation over” to end': '正在听 · 说“结束对话”即可结束',
+  'Listening… tap when done': '正在听… 说完点一下',
+  'Got it…': '收到…',
+  'Thinking…': '思考中…',
+  'Speaking · tap to interrupt': '正在回答 · 点一下打断',
+  'Listening again…': '继续听…',
+  'Conversation over · tap to talk again': '对话已结束 · 点一下再聊',
+  'Conversation paused after 30 min of quiet · tap to talk': '安静了 30 分钟，对话已暂停 · 点一下说话',
+  'Didn’t catch that — tap to try again': '没听清，点一下再试',
+  Stopped: '已停止',
+  'Signing in…': '正在登录…',
+  'This browser has no microphone access here.': '此浏览器在这里无法使用麦克风。',
+  'Microphone blocked — allow it in Settings › Safari › Microphone (or the site settings)':
+    '麦克风被禁用，请在“设置 › Safari 浏览器 › 麦克风”（或网站设置）中允许',
+  'Mic unavailable: {0}': '麦克风不可用：{0}',
+  'Recording not supported: {0}': '不支持录音：{0}',
+  'Couldn’t transcribe: {0}': '语音识别失败：{0}',
+  'Couldn’t reach Hermes': '无法连接 Hermes',
+  'using {0}…': '正在使用 {0}…',
+  'Working · {0}': '处理中 · {0}',
+  '(stopped)': '（已停止）',
+  '(no reply)': '（没有回复）',
+  'Voice failed: {0}': '语音播放失败：{0}',
+  'Play again': '再听一遍',
+  'A reply is still coming in…': '回复还在路上…',
+  'Summary still loading…': '概览还在加载…',
+  // spoken while the agent starts using a tool
+  'One sec.': '稍等一下。',
+  // menu sheet
+  Voice: '语音',
+  'Speak replies': '朗读回复',
+  'Off = read-only (meetings, class)': '关闭 = 只看文字（开会、上课时）',
+  'Talk to': '对话对象',
+  'Agent profile that answers': '负责回答的智能体配置',
+  'Agent profile': '智能体配置',
+  Language: '语言',
+  'Screen text, listening and the voice': '界面文字、语音识别和朗读',
+  Projects: '项目',
+  Email: '邮件',
+  Reminders: '提醒',
+  'Full Webapp page': '完整版 Webapp 页面',
+  'Siri, Action Button & Back Tap': 'Siri、操作按钮与轻点背面',
+  'Set up quick launch on iPhone': '在 iPhone 上设置快速启动',
+  Done: '完成',
+  'Speech-to-text: Hermes {0} · Voice: Hermes {1} · Agent: {2} on {3}': '语音识别：Hermes {0} · 语音合成：Hermes {1} · 智能体：{2}（{3}）',
+  // quick-launch sheet (iOS names as a Chinese-language iPhone shows them)
+  'Quick launch': '快速启动',
+  "Two Shortcuts, both built from iOS's own actions. Full steps are in <code>~/hermes-portal/specs/phone-voice.md</code>.":
+    '两个快捷指令，都只用 iOS 自带的操作。完整步骤见 <code>~/hermes-portal/specs/phone-voice.md</code>。',
+  '1 · “Hey Siri, Hermes” — opens this page, ready to talk': '1 · “嘿 Siri，Hermes”：打开本页面，直接开始说话',
+  'Shortcuts → + → <em>Open URLs</em> → paste the link below → name it <strong>Hermes</strong>. Assign it to the Action Button (Settings → Action Button → Shortcut) or Back Tap (Settings → Accessibility → Touch → Back Tap).':
+    '快捷指令 → + → <em>打开 URL</em> → 粘贴下面的链接 → 命名为 <strong>Hermes</strong>。可以把它指定给操作按钮（设置 → 操作按钮 → 快捷指令）或轻点背面（设置 → 辅助功能 → 触控 → 轻点背面）。',
+  '2 · “Hey Siri, ask Hermes” — no screen at all': '2 · “嘿 Siri，Ask Hermes”：全程不用看屏幕',
+  'Shortcuts → + → <em>Dictate Text</em> → <em>Get Contents of URL</em> (Method POST, Header <code>Authorization</code> = <code>Bearer &lt;token&gt;</code>, Request Body = JSON, key <code>text</code> = Dictated Text) → <em>Speak Text</em> (Contents of URL). Name it <strong>Ask Hermes</strong>.':
+    '快捷指令 → + → <em>听写文本</em> → <em>获取 URL 内容</em>（方法 POST，头部 <code>Authorization</code> = <code>Bearer &lt;token&gt;</code>，请求体 = JSON，键 <code>text</code> = 听写的文本）→ <em>朗读文本</em>（URL 的内容）。命名为 <strong>Ask Hermes</strong>。',
+  Copy: '复制',
+  Copied: '已复制',
+  Show: '显示',
+  'tap Show': '点“显示”查看',
+  'The token only unlocks “ask the phone manager” on this one machine (inside your tailnet).':
+    '这个令牌只能用来在这一台机器上“向 phone manager 提问”（且仅限你的 tailnet 内）。',
+  'Rotate token': '更换令牌',
+  // fixed error sentences from the backend (plugin_api.py), translated where they are shown
+  'Say or type something first.': '请先说点什么或输入文字。',
+  'The turn took too long and was stopped.': '这一轮耗时太久，已停止。',
+  'Invalid audio payload': '音频数据无效',
+  'Audio payload is not valid base64': '音频数据不是有效的 base64',
+  'Empty recording': '录音是空的',
+  'Recording is too long': '录音太长了',
+  'Transcription failed': '语音识别失败',
+  'Speech synthesis failed': '语音合成失败',
+  'Nothing to say': '没有可朗读的内容',
+  'Unknown run': '找不到这次对话',
+  'No such profile': '没有这个配置',
+  'hermes CLI not found': '找不到 hermes 命令行工具',
+  // briefing cards
+  Open: '打开',
+  'Couldn’t load today’s summary: {0}': '无法加载今日概览：{0}',
+  '{0} urgent': '{0} 封紧急',
+  '{0} need reply': '{0} 封待回复',
+  '{0} fyi': '{0} 封知会',
+  '{0} low': '{0} 封次要',
+  failing: '失败',
+  'Nothing scheduled': '没有定时任务',
+  Scheduled: '定时',
+  'Scheduled · {0} failing': '定时 · {0} 个失败',
+  '{0} open': '{0} 个未完成'
+}
+
+const normLang = v => {
+  const tag = String(v || '').trim().toLowerCase()
+  return !tag ? '' : tag.startsWith('zh') ? 'zh' : 'en'
+}
+// Order: the choice saved in this app › ?lang= (the Webapp frame passes its own locale) › the Hermes
+// app language last reported by /status › the device language.
+const pickLang = () =>
+  normLang(store.get('lang', '')) || normLang(qs.get('lang')) || normLang(store.get('serverLang', '')) || normLang(navigator.language) || 'en'
+let LANG = pickLang()
+const isZh = () => LANG === 'zh'
+const dateLocale = () => (isZh() ? 'zh-CN' : [])
+/** Translate an English UI string; `{0}`, `{1}` are filled from args. */
+const tr = (s, ...args) => {
+  let out = (isZh() && ZH[s]) || s
+  args.forEach((a, i) => { out = out.replaceAll(`{${i}}`, String(a)) })
+  return out
+}
+
+const squash = text => text.replace(/\s+/g, ' ').trim()
+const i18nSource = new Map() // element → its English text / markup / attributes, read once from index.html
+function translateStatic() {
+  for (const el of document.querySelectorAll('[data-i18n], [data-i18n-html], [data-i18n-attr]')) {
+    let src = i18nSource.get(el)
+    if (!src) {
+      src = { attrs: {} }
+      if (el.hasAttribute('data-i18n')) src.text = squash(el.textContent)
+      if (el.hasAttribute('data-i18n-html')) src.html = squash(el.innerHTML)
+      for (const name of (el.getAttribute('data-i18n-attr') || '').split(/\s+/).filter(Boolean)) src.attrs[name] = el.getAttribute(name) || ''
+      i18nSource.set(el, src)
+    }
+    if (src.text !== undefined) el.textContent = tr(src.text)
+    if (src.html !== undefined) el.innerHTML = tr(src.html)
+    for (const [name, value] of Object.entries(src.attrs)) el.setAttribute(name, tr(value))
+  }
+  document.documentElement.lang = isZh() ? 'zh-CN' : 'en'
+  document.title = tr('Hermes Voice')
+}
+translateStatic()
+
 // ---------------------------------------------------------------- api
 
 async function api(path, { method = 'GET', body, raw = false, signal } = {}) {
@@ -65,12 +237,12 @@ async function api(path, { method = 'GET', body, raw = false, signal } = {}) {
     const target = '/login?next=' + encodeURIComponent(next)
     if (EMBED) window.top.location.href = '/login'
     else location.href = target
-    throw new Error('Signing in…')
+    throw new Error(tr('Signing in…'))
   }
   if (!res.ok) {
     let detail = res.statusText
     try { detail = (await res.json()).detail || detail } catch { /* not json */ }
-    throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail))
+    throw new Error(typeof detail === 'string' ? tr(detail) : JSON.stringify(detail))
   }
   return raw ? res : res.json()
 }
@@ -78,21 +250,22 @@ async function api(path, { method = 'GET', body, raw = false, signal } = {}) {
 // ---------------------------------------------------------------- ui state
 
 const STATUS = {
-  idle: () => (S.handsFree ? 'Tap to start talking · say “conversation over” to end' : 'Tap to talk · hold for push-to-talk'),
-  listening: () => (S.pttHeld ? 'Listening… release to send' : S.handsFree ? 'Listening · say “conversation over” to end' : 'Listening… tap when done'),
-  transcribing: () => 'Got it…',
-  thinking: () => 'Thinking…',
-  speaking: () => 'Speaking · tap to interrupt'
+  idle: () => (S.handsFree ? tr('Tap to start talking · say “conversation over” to end') : tr('Tap to talk · hold for push-to-talk')),
+  listening: () => (S.pttHeld ? tr('Listening… release to send') : S.handsFree ? tr('Listening · say “conversation over” to end') : tr('Listening… tap when done')),
+  transcribing: () => tr('Got it…'),
+  thinking: () => tr('Thinking…'),
+  speaking: () => tr('Speaking · tap to interrupt')
+}
+const TALK_LABEL = {
+  idle: 'Talk', listening: 'Stop listening and send', transcribing: 'Working', thinking: 'Stop',
+  speaking: 'Interrupt and talk', error: 'Talk'
 }
 
 function setState(state, message) {
   S.state = state
   els.app.dataset.state = state
   els.status.textContent = message || (STATUS[state] ? STATUS[state]() : '')
-  els.talk.setAttribute('aria-label', {
-    idle: 'Talk', listening: 'Stop listening and send', transcribing: 'Working', thinking: 'Stop',
-    speaking: 'Interrupt and talk', error: 'Talk'
-  }[state] || 'Talk')
+  els.talk.setAttribute('aria-label', tr(TALK_LABEL[state] || 'Talk'))
 }
 
 function flash(message) {
@@ -133,7 +306,7 @@ function addReplay(li, text) {
   const b = document.createElement('button')
   b.type = 'button'
   b.className = 'replay'
-  b.textContent = 'Play again'
+  b.textContent = tr('Play again')
   b.addEventListener('click', () => { unlockAudio(); stopSpeech(); speakAll(text) })
   li.appendChild(b)
 }
@@ -173,7 +346,7 @@ function pickMime() {
 
 async function openMic() {
   if (S.stream && S.stream.getAudioTracks().some(t => t.readyState === 'live')) return S.stream
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser has no microphone access here.')
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error(tr('This browser has no microphone access here.'))
   setAudioSession('play-and-record')
   S.stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
@@ -195,8 +368,8 @@ async function startListening() {
     stream = await openMic()
   } catch (err) {
     const msg = err && err.name === 'NotAllowedError'
-      ? 'Microphone blocked — allow it in Settings › Safari › Microphone (or the site settings)'
-      : 'Mic unavailable: ' + (err.message || err)
+      ? tr('Microphone blocked — allow it in Settings › Safari › Microphone (or the site settings)')
+      : tr('Mic unavailable: {0}', err.message || err)
     setState('error', msg)
     S.handsFree && toggleHandsFree(false)
     return
@@ -206,7 +379,7 @@ async function startListening() {
   try {
     rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
   } catch (err) {
-    setState('error', 'Recording not supported: ' + err.message)
+    setState('error', tr('Recording not supported: {0}', err.message))
     return
   }
   const chunks = []
@@ -286,25 +459,25 @@ async function finishUtterance(cur, mimeType) {
   let text = ''
   try {
     const dataUrl = await blobToDataUrl(blob)
-    const out = await api('/transcribe', { method: 'POST', body: { data_url: dataUrl, mime_type: blob.type } })
+    const out = await api('/transcribe', { method: 'POST', body: { data_url: dataUrl, mime_type: blob.type, lang: LANG } })
     text = (out.text || '').trim()
   } catch (err) {
-    setState('error', 'Couldn’t transcribe: ' + err.message)
+    setState('error', tr('Couldn’t transcribe: {0}', err.message))
     return
   }
   if (!text) return noSpeech()
   S.silentCycles = 0
   S.lastHeardAt = Date.now()
   const ending = END_PHRASE.test(text)
-  if (ending || STOP_PHRASES.test(text.replace(/[.!?,\s]+$/g, '').trim())) {
-    const rest = ending ? text.replace(END_PHRASE, ' ').replace(/\s+/g, ' ').replace(/^[\s.,!?]+|[\s,]+$/g, '').trim() : ''
-    if (rest.split(/\s+/).filter(w => /\w/.test(w)).length >= 3) {
+  if (ending || STOP_PHRASES.test(text.replace(/[.!?,。！？，、\s]+$/g, '').trim())) {
+    const rest = ending ? text.replace(END_PHRASE, ' ').replace(/\s+/g, ' ').replace(/^[\s.,!?。！？，、]+|[\s,，、]+$/g, '').trim() : ''
+    if (wordCount(rest) >= 3) {
       S.endAfterReply = true
       return send(text, 'voice')
     }
     bubble('me', text)
     toggleHandsFree(false)
-    return flash('Conversation over · tap to talk again')
+    return flash(tr('Conversation over · tap to talk again'))
   }
   send(text, 'voice')
 }
@@ -314,7 +487,7 @@ function noSpeech() {
     if (Date.now() - S.lastHeardAt > CONVO_IDLE_END_MS) {
       closeMic()
       toggleHandsFree(false)
-      return flash('Conversation paused after 30 min of quiet · tap to talk')
+      return flash(tr('Conversation paused after 30 min of quiet · tap to talk'))
     }
     // Mic stays open: restart only the recorder, so there's no gap and no mic-indicator flicker.
     setState('idle', STATUS.listening())
@@ -322,7 +495,7 @@ function noSpeech() {
     return
   }
   closeMic()
-  flash('Didn’t catch that — tap to try again')
+  flash(tr('Didn’t catch that — tap to try again'))
 }
 
 function blobToDataUrl(blob) {
@@ -344,11 +517,11 @@ async function send(text, source) {
   setState('thinking')
   let runId
   try {
-    runId = (await api('/turn', { method: 'POST', body: { text, source } })).run_id
+    runId = (await api('/turn', { method: 'POST', body: { text, source, lang: LANG } })).run_id
   } catch (err) {
     ai.remove()
     bubble('err', err.message)
-    return setState('error', 'Couldn’t reach Hermes')
+    return setState('error', tr('Couldn’t reach Hermes'))
   }
   const run = { id: runId, offset: 0, text: '', bubble: ai, done: false, abandoned: false, spoken: 0 }
   S.run = run
@@ -371,9 +544,9 @@ async function send(text, source) {
       speech.queue.push(fillerSpeech())
       pump(speech)
     }
-    const meta = !run.text && tools.size ? 'using ' + [...tools].slice(-3).join(', ') + '…' : ''
+    const meta = !run.text && tools.size ? tr('using {0}…', [...tools].slice(-3).join(', ')) : ''
     setBubbleText(ai, run.text || (meta ? '' : ''), meta)
-    if (!run.text && tools.size) els.status.textContent = 'Working · ' + [...tools].slice(-1)[0]
+    if (!run.text && tools.size) els.status.textContent = tr('Working · {0}', [...tools].slice(-1)[0])
     scrollDown()
     if (speech) feedSpeech(speech, run, v.done)
     if (v.done) {
@@ -381,9 +554,9 @@ async function send(text, source) {
       ai.classList.remove('pending')
       if (v.error && !run.text) {
         ai.remove()
-        bubble('err', v.error)
+        bubble('err', tr(v.error))
       } else if (!run.text) {
-        setBubbleText(ai, v.stopped ? '(stopped)' : '(no reply)')
+        setBubbleText(ai, v.stopped ? tr('(stopped)') : tr('(no reply)'))
       } else {
         const secs = v.elapsed_ms ? (v.elapsed_ms / 1000).toFixed(1) + ' s' : ''
         setBubbleText(ai, run.text, [tools.size ? [...tools].join(', ') : '', secs].filter(Boolean).join(' · '))
@@ -404,10 +577,10 @@ function afterReply() {
     S.endAfterReply = false
     if (S.handsFree) toggleHandsFree(false)
     closeMic()
-    return setState('idle', 'Conversation over · tap to talk again')
+    return setState('idle', tr('Conversation over · tap to talk again'))
   }
   if (S.handsFree) {
-    setState('idle', 'Listening again…')
+    setState('idle', tr('Listening again…'))
     setTimeout(() => S.handsFree && S.state === 'idle' && startListening(), 250)
   } else if (S.state !== 'listening') {
     setState('idle')
@@ -420,14 +593,15 @@ function splitSentences(text, final) {
   // Returns [completeSentences[], consumedLength]
   const out = []
   let start = 0
-  const re = /[.!?。！？…]+["')\]]*(\s+|$)|\n{1,}/g
+  // Chinese has no space after 。！？, so those end a sentence on their own (second alternative).
+  const re = /[.!?。！？…]+["')\]]*(\s+|$)|[。！？]+[”’」』）]*|\n{1,}/g
   let m
   while ((m = re.exec(text))) {
     const end = m.index + m[0].length
     if (end >= text.length && !final && !/\s$/.test(m[0]) && m[0] !== '\n') break
     const piece = text.slice(start, end).trim()
     // A finished sentence (punctuation then a space) goes to TTS at once, however short ("Hi Haoming.").
-    const finished = /\s$/.test(m[0]) && !/\b(?:Dr|Mr|Mrs|Ms|St|vs|e\.g|i\.e|etc|No)\.\s*$/i.test(piece)
+    const finished = (/\s$/.test(m[0]) || /[。！？][”’」』）]*$/.test(m[0])) && !/\b(?:Dr|Mr|Mrs|Ms|St|vs|e\.g|i\.e|etc|No)\.\s*$/i.test(piece)
     if (piece.length >= 2 && (finished || piece.length >= 24 || end - start >= 24 || final || /\n/.test(m[0]))) {
       out.push(piece)
       start = end
@@ -462,7 +636,7 @@ function closeSpeech(sp) {
 
 async function fetchSpeech(text) {
   try {
-    const res = await api('/speak', { method: 'POST', body: { text }, raw: true })
+    const res = await api('/speak', { method: 'POST', body: { text, lang: LANG }, raw: true })
     const blob = await res.blob()
     return { url: URL.createObjectURL(blob), text, provider: res.headers.get('x-tts-provider') }
   } catch (err) {
@@ -470,16 +644,19 @@ async function fetchSpeech(text) {
   }
 }
 
-// Spoken the moment the agent starts using a tool, so a lookup never sounds like dead air. Fetched once, then reused.
-let fillerBlob = null
+// Spoken the moment the agent starts using a tool, so a lookup never sounds like dead air. Fetched once
+// per language, then reused.
+const fillerBlobs = {}
 async function fillerSpeech() {
-  if (!fillerBlob) {
-    const item = await fetchSpeech('One sec.')
+  const lang = LANG
+  const text = tr('One sec.')
+  if (!fillerBlobs[lang]) {
+    const item = await fetchSpeech(text)
     if (item.error) return item
-    fillerBlob = await (await fetch(item.url)).blob()
+    fillerBlobs[lang] = await (await fetch(item.url)).blob()
     URL.revokeObjectURL(item.url)
   }
-  return { url: URL.createObjectURL(fillerBlob), text: 'One sec.' }
+  return { url: URL.createObjectURL(fillerBlobs[lang]), text }
 }
 
 async function pump(sp) {
@@ -497,7 +674,7 @@ async function pump(sp) {
   const item = await sp.queue.shift()
   if (sp.gen !== S.speechGen) return
   if (item.error) {
-    els.status.textContent = 'Voice failed: ' + item.error
+    els.status.textContent = tr('Voice failed: {0}', item.error)
   } else {
     setState('speaking')
     await playUrl(item.url)
@@ -563,7 +740,7 @@ function onTalkTap() {
       }
       stopSpeech()
       if (S.handsFree) toggleHandsFree(false)
-      return setState('idle', 'Stopped')
+      return setState('idle', tr('Stopped'))
     case 'transcribing':
       return
     default:
@@ -680,7 +857,7 @@ $('newBtn').addEventListener('click', async () => {
   await api('/reset', { method: 'POST' }).catch(() => {})
   els.thread.textContent = ''
   els.today.classList.remove('compact')
-  setState('idle', 'New conversation')
+  setState('idle', tr('New conversation'))
 })
 const speakToggle = $('speakToggle')
 speakToggle.checked = S.speakReplies
@@ -721,25 +898,59 @@ $('siriBtn').addEventListener('click', async () => {
   } catch { /* offline */ }
   siri.showModal()
 })
-$('showToken').addEventListener('click', () => {
+// The token stays hidden behind a hint until Show is tapped; a language switch re-renders the hint only.
+let tokenShown = false
+function renderToken() {
   const t = $('askToken')
-  t.textContent = t.dataset.value ? 'Bearer ' + t.dataset.value : '—'
+  t.textContent = !tokenShown ? tr('tap Show') : t.dataset.value ? 'Bearer ' + t.dataset.value : '—'
+}
+renderToken()
+$('showToken').addEventListener('click', () => {
+  tokenShown = true
+  renderToken()
 })
 $('rotateToken').addEventListener('click', async () => {
   const s = await api('/siri/rotate', { method: 'POST' })
   $('askToken').dataset.value = s.token
-  $('askToken').textContent = 'Bearer ' + s.token
+  tokenShown = true
+  renderToken()
 })
 siri.addEventListener('click', e => {
   const id = e.target?.dataset?.copy
   if (!id) return
   const node = $(id)
   const text = id === 'askToken' ? 'Bearer ' + (node.dataset.value || '') : node.textContent
-  navigator.clipboard?.writeText(text).then(() => { e.target.textContent = 'Copied' }, () => {})
+  navigator.clipboard?.writeText(text).then(() => { e.target.textContent = tr('Copied') }, () => {})
 })
 for (const dlg of [menu, siri]) {
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close() })
 }
+
+// Language: 中文 / English. Changing it here is remembered on this device and wins over the Hermes
+// app language; it also switches the speech-to-text hint and the voice (sent as `lang` on each request).
+const langSelect = $('langSelect')
+langSelect.value = LANG
+let lastStatus = null
+function renderEngine() {
+  const st = lastStatus
+  if (!st) return
+  $('engineLine').textContent = tr('Speech-to-text: Hermes {0} · Voice: Hermes {1} · Agent: {2} on {3}', st.stt.provider, st.tts.provider, st.profile, st.host.replace(/\.local$/, ''))
+}
+function setLang(lang, { save = false } = {}) {
+  if (save) store.set('lang', lang)
+  if (lang === LANG) return
+  LANG = lang
+  langSelect.value = lang
+  translateStatic()
+  renderToken()
+  renderEngine()
+  greet()
+  for (const b of document.querySelectorAll('.replay')) b.textContent = tr('Play again')
+  els.talk.setAttribute('aria-label', tr(TALK_LABEL[S.state] || 'Talk'))
+  if (STATUS[S.state]) els.status.textContent = STATUS[S.state]()
+  loadBriefing()
+}
+langSelect.addEventListener('change', () => setLang(normLang(langSelect.value) || 'en', { save: true }))
 
 // ---------------------------------------------------------------- briefing cards
 
@@ -758,8 +969,9 @@ function card(kind, title, href, body) {
   const el = document.createElement('article')
   el.className = 'card'
   const [bg, fg] = TINTS[kind]
-  el.innerHTML = `<div class="card-head"><span class="ico" style="background:${bg};color:${fg}">${ICONS[kind]}</span><h2></h2><a target="_top">Open</a></div>`
+  el.innerHTML = `<div class="card-head"><span class="ico" style="background:${bg};color:${fg}">${ICONS[kind]}</span><h2></h2><a target="_top"></a></div>`
   el.querySelector('h2').textContent = title
+  el.querySelector('a').textContent = tr('Open')
   el.querySelector('a').href = href
   el.appendChild(body)
   return el
@@ -793,23 +1005,26 @@ function when(next) {
   const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])
   const today = new Date()
   const sameDay = d.toDateString() === today.toDateString()
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  return sameDay ? time : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + time
+  const time = d.toLocaleTimeString(dateLocale(), { hour: 'numeric', minute: '2-digit' })
+  return sameDay ? time : d.toLocaleDateString(dateLocale(), { weekday: 'short' }) + ' ' + time
 }
 
 let briefingSpeech = ''
 async function loadBriefing() {
+  const lang = LANG
   let b
   try {
-    b = await api('/briefing')
+    b = await api('/briefing?lang=' + lang)
   } catch (err) {
+    if (lang !== LANG) return
     els.cards.innerHTML = ''
     const p = document.createElement('p')
     p.className = 'fine'
-    p.textContent = 'Couldn’t load today’s summary: ' + err.message
+    p.textContent = tr('Couldn’t load today’s summary: {0}', err.message)
     els.cards.appendChild(p)
     return
   }
+  if (lang !== LANG) return // the language changed while this was loading; the newer request renders
   briefingSpeech = b.speech || ''
   els.cards.textContent = ''
   if (b.email?.ok) {
@@ -817,11 +1032,11 @@ async function loadBriefing() {
     const counts = document.createElement('div')
     counts.className = 'counts'
     const c = b.email.counts || {}
-    for (const [k, label, cls] of [['urgent', 'urgent', 'warn'], ['needs_reply', 'need reply', 'warn'], ['fyi', 'fyi', ''], ['low', 'low', '']]) {
+    for (const [k, label, cls] of [['urgent', '{0} urgent', 'warn'], ['needs_reply', '{0} need reply', 'warn'], ['fyi', '{0} fyi', ''], ['low', '{0} low', '']]) {
       if (c[k] === undefined) continue
       const s = document.createElement('span')
       s.className = 'badge ' + (c[k] ? cls : '')
-      s.textContent = `${c[k]} ${label}`
+      s.textContent = tr(label, c[k])
       counts.appendChild(s)
     }
     body.appendChild(counts)
@@ -830,22 +1045,22 @@ async function loadBriefing() {
       p.textContent = b.email.summary
       body.appendChild(p)
     }
-    els.cards.appendChild(card('email', 'Email', '/#/email', body))
+    els.cards.appendChild(card('email', tr('Email'), '/#/email', body))
   }
   if (b.schedule?.ok) {
     const ul = document.createElement('ul')
-    for (const name of b.schedule.failing || []) ul.appendChild(li(name, '', { text: 'failing', cls: 'warn' }))
+    for (const name of b.schedule.failing || []) ul.appendChild(li(name, '', { text: tr('failing'), cls: 'warn' }))
     for (const j of b.schedule.next || []) ul.appendChild(li(j.name, when(j.next), null))
-    if (!ul.children.length) ul.appendChild(li('Nothing scheduled', ''))
-    const title = b.schedule.errors ? `Scheduled · ${b.schedule.errors} failing` : 'Scheduled'
+    if (!ul.children.length) ul.appendChild(li(tr('Nothing scheduled'), ''))
+    const title = b.schedule.errors ? tr('Scheduled · {0} failing', b.schedule.errors) : tr('Scheduled')
     els.cards.appendChild(card('schedule', title, '/#/reminders', ul))
   }
   if (b.projects?.ok) {
     const ul = document.createElement('ul')
     for (const p of b.projects.items || []) {
-      ul.appendChild(li(p.name, p.last ? when(p.last) : '', p.open ? { text: `${p.open} open`, cls: 'ok' } : null))
+      ul.appendChild(li(p.name, p.last ? when(p.last) : '', p.open ? { text: tr('{0} open', p.open), cls: 'ok' } : null))
     }
-    els.cards.appendChild(card('projects', 'Projects', '/#/projects', ul))
+    els.cards.appendChild(card('projects', tr('Projects'), '/#/projects', ul))
   }
 }
 
@@ -856,7 +1071,7 @@ $('todayToggle').addEventListener('click', () => {
 
 $('briefBtn').addEventListener('click', () => {
   unlockAudio()
-  if (!briefingSpeech) return flash('Summary still loading…')
+  if (!briefingSpeech) return flash(tr('Summary still loading…'))
   stopSpeech()
   speakAll(briefingSpeech)
 })
@@ -865,14 +1080,21 @@ $('briefBtn').addEventListener('click', () => {
 
 function greet() {
   const h = new Date().getHours()
-  els.greeting.textContent = h < 5 ? 'Up late, Haoming' : h < 12 ? 'Morning, Haoming' : h < 18 ? 'Afternoon, Haoming' : 'Evening, Haoming'
+  els.greeting.textContent = tr(h < 5 ? 'Up late, Haoming' : h < 12 ? 'Morning, Haoming' : h < 18 ? 'Afternoon, Haoming' : 'Evening, Haoming')
 }
 
 async function restore() {
   try {
     const st = await api('/status')
     els.profileName.textContent = st.profile
-    $('engineLine').textContent = `Speech-to-text: Hermes ${st.stt.provider} · Voice: Hermes ${st.tts.provider} · Agent: ${st.profile} on ${st.host.replace(/\.local$/, '')}`
+    lastStatus = st
+    renderEngine()
+    // The Hermes app language decides unless this device (or the Webapp frame, via ?lang=) chose one.
+    const serverLang = normLang(st.language)
+    if (serverLang) {
+      store.set('serverLang', serverLang)
+      if (!normLang(store.get('lang', '')) && !normLang(qs.get('lang'))) setLang(serverLang)
+    }
     els.profileChip.classList.remove('offline')
   } catch (err) {
     els.profileChip.classList.add('offline')
@@ -884,10 +1106,10 @@ async function restore() {
     for (const e of h.items) {
       if (e.role === 'user') bubble('me', e.text)
       else if (e.role === 'assistant') { const b = bubble('ai', e.text); addReplay(b, e.text) }
-      else if (e.role === 'error') bubble('err', e.text)
+      else if (e.role === 'error') bubble('err', tr(e.text))
     }
     if (h.active) {
-      els.status.textContent = 'A reply is still coming in…'
+      els.status.textContent = tr('A reply is still coming in…')
     }
   } catch { /* fine */ }
   return true
@@ -914,7 +1136,7 @@ function autoListen() {
 }
 if (qs.get('talk') === '1' || (S.handsFree && !EMBED)) {
   ready.then(ok => ok && autoListen())
-  if (qs.get('talk') === '1') history.replaceState(null, '', location.pathname + (EMBED ? '?embed=1' : ''))
+  if (qs.get('talk') === '1') history.replaceState(null, '', location.pathname + [EMBED ? 'embed=1' : '', qs.get('lang') ? 'lang=' + LANG : ''].filter(Boolean).map((kv, i) => (i ? '&' : '?') + kv).join(''))
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && S.handsFree && !EMBED) setTimeout(autoListen, 300)
@@ -923,4 +1145,4 @@ document.addEventListener('visibilitychange', () => {
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)) }
 
 // Test hook (Playwright): expose state read-only.
-window.__hermesVoice = { get state() { return S.state }, get run() { return S.run && { id: S.run.id, text: S.run.text, done: S.run.done } } }
+window.__hermesVoice = { get state() { return S.state }, get lang() { return LANG }, get run() { return S.run && { id: S.run.id, text: S.run.text, done: S.run.done } } }

@@ -187,6 +187,26 @@ def _call_block() -> str:
     )
 
 
+def _reply_language_line() -> str:
+    """'' for English; an instruction line when display.language is Chinese."""
+    try:
+        import hermes_yaml as yaml
+    except ImportError:
+        return ""
+    try:
+        config = yaml.safe_load((HERMES_HOME / "config.yaml").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return ""
+    display = config.get("display") if isinstance(config, dict) else None
+    language = str(display.get("language") or "") if isinstance(display, dict) else ""
+    if not language.strip().lower().startswith(("zh", "chinese")):
+        return ""
+    return (
+        "\n\nWrite the report in Simplified Chinese (简体中文). Control tokens such as [SILENT] and the "
+        "final `Call:` line stay exactly as specified above."
+    )
+
+
 def compose_prompt(r: dict[str, Any]) -> str:
     """The stored cron prompt: the user's words plus the reminder framing."""
     name = r["name"]
@@ -195,7 +215,7 @@ def compose_prompt(r: dict[str, Any]) -> str:
         " and Discord" if r["notify"].get("discord") else ""
     )
     rules = "Follow Haoming's standing rules and memory in the claude-code-rules skill."
-    call = _call_block() if r["notify"].get("call") else ""
+    call = (_call_block() if r["notify"].get("call") else "") + _reply_language_line()
     if r["kind"] == "scheduled":
         return (
             f"{r['prompt'].strip()}\n\n---\n"

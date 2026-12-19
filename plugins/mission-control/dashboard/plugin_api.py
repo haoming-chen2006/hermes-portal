@@ -358,6 +358,25 @@ def _load_yaml(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _reply_language_line() -> str:
+    """'' for English; an instruction line when display.language is Chinese."""
+    display = _load_yaml(_profiles_root() / "config.yaml").get("display")
+    lang = str(display.get("language") or "") if isinstance(display, dict) else ""
+    lang = lang.strip().lower().replace("_", "-")
+    if not lang.startswith("zh"):
+        return ""
+    traditional = any(tag in lang for tag in ("hant", "-tw", "-hk", "-mo"))
+    name = (
+        "Traditional Chinese (繁體中文)"
+        if traditional
+        else "Simplified Chinese (简体中文)"
+    )
+    return (
+        f"\n\nWrite your reply in {name}. Keep code, commands, file paths, ids, "
+        "links and JSON keys exactly as they are."
+    )
+
+
 def _skill_dirs(profile_dir: Path, cfg: dict[str, Any]) -> list[Path]:
     skills = cfg.get("skills") if isinstance(cfg.get("skills"), dict) else {}
     dirs = [profile_dir / "skills"]
@@ -852,6 +871,7 @@ def _plan(goal: str, workers: list[str]) -> list[dict[str, str]]:
     user = (
         f"Goal:\n{goal.strip()}\n\nWorkers (one sub-goal each, in this order):\n"
         + "\n".join(lines)
+        + _reply_language_line()
     )
     reply, reason = _call_aux(
         "decompose",
@@ -2411,6 +2431,7 @@ def _report_prompt(tasks: list[dict[str, Any]]) -> str:
         f"\nWrite the answer for {HUMAN_AUTHOR.title()} now: lead with the result, credit who did what, "
         "and flag anything blocked or missing (and whether you are re-delegating it). Copy links, "
         "document ids and file paths character for character from the handoffs above."
+        + _reply_language_line()
     )
     return "\n".join(parts)
 
@@ -2906,7 +2927,7 @@ def project_brief(slug: str, force: bool = Query(False)) -> dict[str, Any]:
     )
     _append_entry(chat["id"], {"kind": "user", "author": HUMAN_AUTHOR, "text": text})
     prompt = text if chat.get("session_id") else _manager_brief(chat) + text
-    _enqueue(chat["id"], prompt, "user")
+    _enqueue(chat["id"], prompt + _reply_language_line(), "user")
     return {"ok": True, "exists": False, "path": str(brief), "chat_id": chat["id"]}
 
 

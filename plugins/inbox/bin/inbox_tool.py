@@ -66,7 +66,7 @@ def main() -> int:
     args = p.parse_args()
 
     if args.cmd == "collect":
-        print(_compact(core.collect(args.query, args.max)))
+        print(_compact(core.collect(args.query, args.max)) + core._reply_language_line())
     elif args.cmd == "thread":
         view = core.thread_view(args.thread_id, per_message_limit=4000)
         print(f"Subject: {view['subject']}\n")

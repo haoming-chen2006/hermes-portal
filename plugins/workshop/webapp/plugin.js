@@ -8,7 +8,7 @@
  * this plugin also exposes window.hermesWorkshop so their UIs can reach their backend actions.
  */
 
-import { Codicon, ConfirmDialog, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, Tip, useQuery, useQueryClient } from '@hermes/plugin-sdk'
+import { Codicon, ConfirmDialog, host, PALETTE_AREA, ROUTES_AREA, SIDEBAR_NAV_AREA, Tip, useI18n, useQuery, useQueryClient } from '@hermes/plugin-sdk'
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 
 const ID = 'workshop'
@@ -19,6 +19,89 @@ const STATUS_KEY = ['workshop', 'status']
 
 let rest = null
 let bootRevs = null // live revision of each feature when this page loaded (to spot updates needing a reload)
+
+// ---------------------------------------------------------------- i18n
+// English source strings are the keys. Missing entries fall back to English.
+const ZH = {
+  Workshop: '工坊',
+  'Open Workshop (agent-built features)': '打开工坊（智能体构建的功能）',
+  'Add a sidebar page that shows my next 3 scheduled jobs': '添加一个侧边栏页面，显示我接下来的 3 个定时任务',
+  'Add a status-bar button that copies today’s email digest summary': '在状态栏添加一个按钮，复制今天的邮件摘要',
+  'Add a page with a 25-minute focus timer': '添加一个 25 分钟专注计时器页面',
+  'Hermes is restarting. Try again in a few seconds.': 'Hermes 正在重启，请过几秒再试。',
+  'just now': '刚刚',
+  '{0} min ago': '{0} 分钟前',
+  '{0} h ago': '{0} 小时前',
+  'What should the agent build?': '想让智能体构建什么？',
+  'Describe a button, page or panel to add — e.g. “add a sidebar page that shows my next 3 scheduled jobs”':
+    '描述想添加的按钮、页面或面板，例如“添加一个侧边栏页面，显示我接下来的 3 个定时任务”',
+  'Sending…': '发送中…',
+  'Build it': '开始构建',
+  Queued: '排队中',
+  'Building…': '构建中…',
+  Done: '已完成',
+  Failed: '失败',
+  Stop: '停止',
+  Open: '打开',
+  'Starting the builder agent…': '正在启动构建智能体…',
+  Off: '已关闭',
+  On: '已开启',
+  'by {0}': '由 {0} 构建',
+  'by {0}, last change by {1}': '由 {0} 构建，最近由 {1} 修改',
+  backend: '含后端',
+  'network: {0}': '联网：{0}',
+  'unpublished edits': '有未发布的修改',
+  'Turn off': '关闭',
+  'Turn on': '开启',
+  'Go back to {0}': '回到 {0}',
+  'Only one version: rolling back turns it off': '只有一个版本：回滚会将它关闭',
+  'Rolling back…': '回滚中…',
+  'Roll back': '回滚',
+  History: '历史',
+  'Hide check': '收起检查',
+  'Last check': '上次检查',
+  Delete: '删除',
+  'Last check failed: {0}': '上次检查未通过：{0}',
+  current: '当前',
+  Restore: '恢复',
+  'No smoke screenshot yet.': '还没有检查截图。',
+  'Smoke render': '检查截图',
+  'Delete “{0}”?': '删除“{0}”？',
+  'It disappears from the Webapp now. Every version stays in the workshop git history, so it can be recovered.':
+    '它会立即从 Webapp 中消失。所有版本都保留在工坊的 git 历史里，之后还能找回。',
+  'Deleting…': '删除中…',
+  'Restore “{0}” to {1}?': '将“{0}”恢复到 {1}？',
+  'Roll back “{0}”?': '回滚“{0}”？',
+  'The page reloads afterwards so the restored version takes effect.': '完成后页面会重新加载，让恢复的版本生效。',
+  'The page reloads afterwards so the previous version takes effect.': '完成后页面会重新加载，让上一个版本生效。',
+  'It only has one version, so rolling back turns it off.': '它只有一个版本，回滚会将它关闭。',
+  'Ask an agent to add a button, page or panel to this Webapp. It builds, checks and switches it on; everything here can be turned off or rolled back.':
+    '让智能体为这个 Webapp 添加按钮、页面或面板。它会自行构建、检查并启用；这里的每一项都可以关闭或回滚。',
+  'A feature was updated since this page loaded.': '此页面加载后有一个功能已更新。',
+  '{0} features were updated since this page loaded.': '此页面加载后有 {0} 个功能已更新。',
+  'Reload to apply': '重新加载以生效',
+  Builds: '构建记录',
+  'Built for you': '为你构建的功能',
+  'Loading…': '加载中…',
+  'Nothing built yet. Describe something above, or ask any agent to “add a button that …”.':
+    '还没有构建任何功能。在上方描述你的想法，或者让任意智能体“添加一个……的按钮”。',
+  Cancel: '取消',
+  OK: '确定'
+}
+let LOCALE = 'en'
+const isZh = () => String(LOCALE).toLowerCase().startsWith('zh')
+/** Translate an English UI string; `{0}`, `{1}` are filled from args. */
+const tr = (s, ...args) => {
+  let out = (isZh() && ZH[s]) || s
+  args.forEach((a, i) => { out = out.replaceAll(`{${i}}`, String(a)) })
+  return out
+}
+/** Wrap a registered root component: tracks the app locale and remounts on a switch. */
+const localized = Component => props => {
+  const { locale } = useI18n()
+  LOCALE = locale
+  return h(Component, { ...props, key: locale })
+}
 
 const api = {
   features: () => rest('/features'),
@@ -44,7 +127,7 @@ const EXAMPLES = [
 
 const errText = err => {
   const raw = err instanceof Error ? err.message : String(err)
-  if (/gateway_not_ready|draining/.test(raw)) return 'Hermes is restarting. Try again in a few seconds.'
+  if (/gateway_not_ready|draining/.test(raw)) return tr('Hermes is restarting. Try again in a few seconds.')
   const m = raw.match(/"detail"\s*:\s*"((?:[^"\\]|\\.)+)"/)
 
   return m ? m[1].replace(/\\"/g, '"') : raw.replace(/^\d{3}:\s*/, '')
@@ -53,11 +136,11 @@ const errText = err => {
 const ago = ts => {
   if (!ts) return ''
   const s = Math.max(0, Date.now() / 1000 - ts)
-  if (s < 60) return 'just now'
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  if (s < 60) return tr('just now')
+  if (s < 3600) return tr('{0} min ago', Math.floor(s / 60))
+  if (s < 86400) return tr('{0} h ago', Math.floor(s / 3600))
 
-  return new Date(ts * 1000).toLocaleDateString()
+  return new Date(ts * 1000).toLocaleDateString(isZh() ? 'zh-CN' : undefined)
 }
 
 const toolLabel = t => {
@@ -108,7 +191,7 @@ function BuildBox({ onQueued }) {
     'div',
     { className: 'ws-card ws-build' },
     h('textarea', {
-      'aria-label': 'What should the agent build?',
+      'aria-label': tr('What should the agent build?'),
       className: 'ws-input',
       onChange: e => setText(e.target.value),
       onKeyDown: e => {
@@ -117,7 +200,7 @@ function BuildBox({ onQueued }) {
           submit()
         }
       },
-      placeholder: 'Describe a button, page or panel to add — e.g. “add a sidebar page that shows my next 3 scheduled jobs”',
+      placeholder: tr('Describe a button, page or panel to add — e.g. “add a sidebar page that shows my next 3 scheduled jobs”'),
       rows: 3,
       value: text
     }),
@@ -127,13 +210,13 @@ function BuildBox({ onQueued }) {
       h(
         'div',
         { className: 'ws-chips' },
-        EXAMPLES.map(ex => h('button', { className: 'ws-chip', key: ex, onClick: () => setText(ex), type: 'button' }, ex))
+        EXAMPLES.map(ex => h('button', { className: 'ws-chip', key: ex, onClick: () => setText(tr(ex)), type: 'button' }, tr(ex)))
       ),
       h(
         'button',
         { className: 'ws-btn is-primary', disabled: !text.trim() || busy, onClick: submit, type: 'button' },
         h(Codicon, { name: 'tools' }),
-        busy ? 'Sending…' : 'Build it'
+        busy ? tr('Sending…') : tr('Build it')
       )
     ),
     error ? h('div', { className: 'ws-error' }, error) : null
@@ -156,7 +239,7 @@ function Job({ job, features, onChanged }) {
     h(
       'div',
       { className: 'ws-job-head' },
-      h('span', { className: `ws-pill is-${job.status}` }, STATUS_LABEL[job.status] || job.status),
+      h('span', { className: `ws-pill is-${job.status}` }, tr(STATUS_LABEL[job.status] || job.status)),
       h('button', { className: 'ws-job-title', onClick: () => setOpen(o => !o), type: 'button' }, job.request),
       h('span', { className: 'ws-muted' }, `${job.profile} · ${ago(job.created_at)}`),
       active
@@ -167,7 +250,7 @@ function Job({ job, features, onChanged }) {
               onClick: () => api.stop(job.id).then(onChanged).catch(err => host.notify({ kind: 'error', message: errText(err) })),
               type: 'button'
             },
-            'Stop'
+            tr('Stop')
           )
         : null
     ),
@@ -183,7 +266,7 @@ function Job({ job, features, onChanged }) {
               h('b', null, f.title),
               ` — ${f.where}`,
               f.routes && f.routes[0]
-                ? h('button', { className: 'ws-link', onClick: () => host.navigate(f.routes[0]), type: 'button' }, 'Open')
+                ? h('button', { className: 'ws-link', onClick: () => host.navigate(f.routes[0]), type: 'button' }, tr('Open'))
                 : null
             )
           )
@@ -202,7 +285,7 @@ function Job({ job, features, onChanged }) {
                 )
               )
             : active
-              ? h('div', { className: 'ws-muted' }, 'Starting the builder agent…')
+              ? h('div', { className: 'ws-muted' }, tr('Starting the builder agent…'))
               : null,
           job.text ? h('div', { className: 'ws-reply' }, job.text) : null,
           job.error ? h('div', { className: 'ws-error' }, job.error) : null
@@ -253,53 +336,59 @@ function Feature({ f, onChanged, onAsk }) {
       h(
         'div',
         { className: 'ws-feature-main' },
-        h('div', { className: 'ws-feature-title' }, f.title, f.enabled ? null : h('span', { className: 'ws-pill is-off' }, 'Off')),
+        h('div', { className: 'ws-feature-title' }, f.title, f.enabled ? null : h('span', { className: 'ws-pill is-off' }, tr('Off'))),
         h('div', { className: 'ws-feature-where' }, h(Codicon, { name: 'location' }), f.where || '—'),
         h(
           'div',
           { className: 'ws-muted' },
-          `by ${f.author}${f.updated_by && f.updated_by !== f.author ? `, last change by ${f.updated_by}` : ''} · ${ago(f.updated_at || f.created_at)} · v${f.version_count || 0}`,
-          f.has_backend ? ' · backend' : '',
-          f.network && f.network.length ? ` · network: ${f.network.join(', ')}` : '',
-          f.dirty ? ' · unpublished edits' : ''
+          [
+            f.updated_by && f.updated_by !== f.author ? tr('by {0}, last change by {1}', f.author, f.updated_by) : tr('by {0}', f.author),
+            ago(f.updated_at || f.created_at),
+            `v${f.version_count || 0}`,
+            f.has_backend ? tr('backend') : '',
+            f.network && f.network.length ? tr('network: {0}', f.network.join(', ')) : '',
+            f.dirty ? tr('unpublished edits') : ''
+          ]
+            .filter(Boolean)
+            .join(' · ')
         ),
         f.description ? h('div', { className: 'ws-feature-desc' }, f.description) : null
       ),
       h(
         'label',
-        { className: 'ws-switch', title: f.enabled ? 'Turn off' : 'Turn on' },
+        { className: 'ws-switch', title: f.enabled ? tr('Turn off') : tr('Turn on') },
         h('input', {
           checked: !!f.enabled,
           disabled: !!busy,
           onChange: () => run(f.enabled ? 'off' : 'on', () => (f.enabled ? api.disable(f.slug) : api.enable(f.slug))),
           type: 'checkbox'
         }),
-        h('span', null, f.enabled ? 'On' : 'Off')
+        h('span', null, f.enabled ? tr('On') : tr('Off'))
       )
     ),
     h(
       'div',
       { className: 'ws-actions' },
-      route && f.enabled ? h('button', { className: 'ws-btn', onClick: () => host.navigate(route), type: 'button' }, h(Codicon, { name: 'link-external' }), 'Open') : null,
+      route && f.enabled ? h('button', { className: 'ws-btn', onClick: () => host.navigate(route), type: 'button' }, h(Codicon, { name: 'link-external' }), tr('Open')) : null,
       h(
         'button',
         {
           className: 'ws-btn',
           disabled: !!busy || !versions.length,
           onClick: () => onAsk({ kind: 'revert', f }),
-          title: versions.length > 1 ? `Go back to ${versions[1].short}` : 'Only one version: rolling back turns it off',
+          title: versions.length > 1 ? tr('Go back to {0}', versions[1].short) : tr('Only one version: rolling back turns it off'),
           type: 'button'
         },
         h(Codicon, { name: 'discard' }),
-        busy === 'revert' ? 'Rolling back…' : 'Roll back'
+        busy === 'revert' ? tr('Rolling back…') : tr('Roll back')
       ),
-      h('button', { className: 'ws-btn', onClick: () => setShowHistory(s => !s), type: 'button' }, h(Codicon, { name: 'history' }), 'History'),
-      h('button', { className: 'ws-btn', onClick: toggleShot, type: 'button' }, h(Codicon, { name: 'device-camera' }), shot ? 'Hide check' : 'Last check'),
+      h('button', { className: 'ws-btn', onClick: () => setShowHistory(s => !s), type: 'button' }, h(Codicon, { name: 'history' }), tr('History')),
+      h('button', { className: 'ws-btn', onClick: toggleShot, type: 'button' }, h(Codicon, { name: 'device-camera' }), shot ? tr('Hide check') : tr('Last check')),
       h('span', { className: 'ws-spacer' }),
-      h('button', { className: 'ws-btn is-danger', disabled: !!busy, onClick: () => onAsk({ kind: 'delete', f }), type: 'button' }, h(Codicon, { name: 'trash' }), 'Delete')
+      h('button', { className: 'ws-btn is-danger', disabled: !!busy, onClick: () => onAsk({ kind: 'delete', f }), type: 'button' }, h(Codicon, { name: 'trash' }), tr('Delete'))
     ),
     f.check && f.check.ok === false
-      ? h('div', { className: 'ws-error' }, `Last check failed: ${(f.check.errors || []).join(' · ').slice(0, 400)}`)
+      ? h('div', { className: 'ws-error' }, tr('Last check failed: {0}', (f.check.errors || []).join(' · ').slice(0, 400)))
       : null,
     showHistory
       ? h(
@@ -311,12 +400,12 @@ function Feature({ f, onChanged, onAsk }) {
               { key: v.sha },
               h('code', null, v.short),
               ` ${v.subject} · ${ago(v.at)}`,
-              i === 0 ? h('span', { className: 'ws-pill' }, 'current') : h('button', { className: 'ws-link', onClick: () => onAsk({ kind: 'revert', f, to: v }), type: 'button' }, 'Restore')
+              i === 0 ? h('span', { className: 'ws-pill' }, tr('current')) : h('button', { className: 'ws-link', onClick: () => onAsk({ kind: 'revert', f, to: v }), type: 'button' }, tr('Restore'))
             )
           )
         )
       : null,
-    shot ? (shot === 'none' ? h('div', { className: 'ws-muted' }, 'No smoke screenshot yet.') : h('img', { alt: 'Smoke render', className: 'ws-shot', src: shot })) : null,
+    shot ? (shot === 'none' ? h('div', { className: 'ws-muted' }, tr('No smoke screenshot yet.')) : h('img', { alt: tr('Smoke render'), className: 'ws-shot', src: shot })) : null,
     f.request ? h('div', { className: 'ws-request' }, h(Codicon, { name: 'quote' }), f.request) : null
   )
 }
@@ -356,10 +445,10 @@ function WorkshopPage() {
   const confirm = ask
     ? ask.kind === 'delete'
       ? {
-          title: `Delete “${ask.f.title}”?`,
-          description: 'It disappears from the Webapp now. Every version stays in the workshop git history, so it can be recovered.',
-          confirmLabel: 'Delete',
-          busyLabel: 'Deleting…',
+          title: tr('Delete “{0}”?', ask.f.title),
+          description: tr('It disappears from the Webapp now. Every version stays in the workshop git history, so it can be recovered.'),
+          confirmLabel: tr('Delete'),
+          busyLabel: tr('Deleting…'),
           destructive: true,
           onConfirm: async () => {
             await api.remove(ask.f.slug)
@@ -367,13 +456,15 @@ function WorkshopPage() {
           }
         }
       : {
-          title: ask.to ? `Restore “${ask.f.title}” to ${ask.to.short}?` : `Roll back “${ask.f.title}”?`,
+          title: ask.to ? tr('Restore “{0}” to {1}?', ask.f.title, ask.to.short) : tr('Roll back “{0}”?', ask.f.title),
           description:
             ask.to || (ask.f.versions || []).length > 1
-              ? `The page reloads afterwards so the ${ask.to ? 'restored' : 'previous'} version takes effect.`
-              : 'It only has one version, so rolling back turns it off.',
-          confirmLabel: ask.to ? 'Restore' : 'Roll back',
-          busyLabel: 'Rolling back…',
+              ? ask.to
+                ? tr('The page reloads afterwards so the restored version takes effect.')
+                : tr('The page reloads afterwards so the previous version takes effect.')
+              : tr('It only has one version, so rolling back turns it off.'),
+          confirmLabel: ask.to ? tr('Restore') : tr('Roll back'),
+          busyLabel: tr('Rolling back…'),
           destructive: false,
           onConfirm: async () => {
             const res = await api.revert(ask.f.slug, ask.to?.sha)
@@ -392,16 +483,16 @@ function WorkshopPage() {
       h(
         'header',
         { className: 'ws-header' },
-        h('h1', null, 'Workshop'),
-        h('p', null, 'Ask an agent to add a button, page or panel to this Webapp. It builds, checks and switches it on; everything here can be turned off or rolled back.')
+        h('h1', null, tr('Workshop')),
+        h('p', null, tr('Ask an agent to add a button, page or panel to this Webapp. It builds, checks and switches it on; everything here can be turned off or rolled back.'))
       ),
       stale.length
         ? h(
             'div',
             { className: 'ws-banner' },
             h(Codicon, { name: 'info' }),
-            `${stale.length === 1 ? 'A feature was' : `${stale.length} features were`} updated since this page loaded.`,
-            h('button', { className: 'ws-btn is-small', onClick: () => window.location.reload(), type: 'button' }, 'Reload to apply')
+            stale.length === 1 ? tr('A feature was updated since this page loaded.') : tr('{0} features were updated since this page loaded.', stale.length),
+            h('button', { className: 'ws-btn is-small', onClick: () => window.location.reload(), type: 'button' }, tr('Reload to apply'))
           )
         : null,
       h(BuildBox, { onQueued: refresh }),
@@ -409,23 +500,23 @@ function WorkshopPage() {
         ? h(
             Fragment,
             null,
-            h('h2', { className: 'ws-h2' }, 'Builds'),
+            h('h2', { className: 'ws-h2' }, tr('Builds')),
             h('div', { className: 'ws-jobs' }, jobs.slice(0, 6).map(j => h(Job, { features, job: j, key: j.id, onChanged: refresh })))
           )
         : null,
-      h('h2', { className: 'ws-h2' }, `Built for you${features.length ? ` · ${features.length}` : ''}`),
+      h('h2', { className: 'ws-h2' }, `${tr('Built for you')}${features.length ? ` · ${features.length}` : ''}`),
       featuresQ.error
         ? h('div', { className: 'ws-error' }, errText(featuresQ.error))
         : features.length
           ? h('div', { className: 'ws-features' }, features.map(f => h(Feature, { f, key: f.slug, onAsk: setAsk, onChanged: refresh })))
-          : h('div', { className: 'ws-empty' }, featuresQ.isLoading ? 'Loading…' : 'Nothing built yet. Describe something above, or ask any agent to “add a button that …”.')
+          : h('div', { className: 'ws-empty' }, featuresQ.isLoading ? tr('Loading…') : tr('Nothing built yet. Describe something above, or ask any agent to “add a button that …”.'))
     ),
     h(ConfirmDialog, {
-      cancelLabel: 'Cancel',
+      cancelLabel: tr('Cancel'),
       description: confirm?.description || '',
       destructive: !!confirm?.destructive,
       busyLabel: confirm?.busyLabel,
-      confirmLabel: confirm?.confirmLabel || 'OK',
+      confirmLabel: confirm?.confirmLabel || tr('OK'),
       onClose: () => setAsk(null),
       onConfirm: async () => {
         try {
@@ -541,14 +632,26 @@ export default {
       rest = null
     })
 
-    ctx.registerMany([
-      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(WorkshopPage) },
-      { id: 'nav', area: SIDEBAR_NAV_AREA, data: { codicon: 'tools', label: 'Workshop', path: PATH } },
-      {
-        id: 'open',
-        area: PALETTE_AREA,
-        data: { id: 'workshop.open', label: 'Open Workshop (agent-built features)', keywords: ['workshop', 'build', 'feature', 'button', 'agent'], run: () => host.navigate(PATH) }
-      }
-    ])
+    const LocalWorkshopPage = localized(WorkshopPage)
+    ctx.register({ id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(LocalWorkshopPage) })
+
+    // Plain-string labels are read at registration, so they are re-registered when the app language changes.
+    ctx.i18n.register({ en: { loc: 'en' }, zh: { loc: 'zh' }, 'zh-hant': { loc: 'zh' } })
+    const registerLabels = () => {
+      LOCALE = ctx.i18n.t('loc')
+      return ctx.registerMany([
+        { id: 'nav', area: SIDEBAR_NAV_AREA, data: { codicon: 'tools', label: tr('Workshop'), path: PATH } },
+        {
+          id: 'open',
+          area: PALETTE_AREA,
+          data: { id: 'workshop.open', label: tr('Open Workshop (agent-built features)'), keywords: ['workshop', 'build', 'feature', 'button', 'agent', '工坊', '构建', '功能'], run: () => host.navigate(PATH) }
+        }
+      ])
+    }
+    let disposeLabels = registerLabels()
+    ctx.i18n.onLocaleChange(() => {
+      disposeLabels()
+      disposeLabels = registerLabels()
+    })
   }
 }

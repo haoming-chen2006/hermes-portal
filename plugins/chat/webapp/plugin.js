@@ -26,6 +26,7 @@ import {
   SIDEBAR_NAV_AREA,
   SIDEBAR_NAV_PREFS_AREA,
   Tip,
+  useI18n,
   useQuery,
   useQueryClient,
   writeClipboardText
@@ -39,6 +40,116 @@ const MODELS_KEY = ['chat', 'models']
 
 let rest = null
 let storage = null
+
+// ---------------------------------------------------------------- i18n
+// English source strings are the keys. Missing entries fall back to English.
+const ZH = {
+  'Chat': '对话',
+  'Open Chat': '打开对话',
+  'Chat: New chat': '对话：新建对话',
+  'Chat: Toggle opening on launch': '对话：切换启动时是否打开',
+  'The Webapp now opens on Chat.': 'Webapp 启动时将打开对话页。',
+  'The Webapp no longer opens on Chat.': 'Webapp 启动时不再打开对话页。',
+  'Explain a concept': '讲解一个概念',
+  'Write some code': '写段代码',
+  'Help me write': '帮我写作',
+  'Make a plan': '制定计划',
+  'Explain how transformers use attention, with a small worked example.': '用一个简单的例子讲解 Transformer 是如何使用注意力机制的。',
+  'Write a Python function that deduplicates a list while preserving order, with tests.': '写一个 Python 函数，在保持顺序的前提下对列表去重，并附上测试。',
+  'Help me write a short, friendly email asking a professor for a meeting next week.': '帮我写一封简短友好的邮件，约教授下周见面。',
+  'Make me a focused 3-day study plan for a linear algebra midterm.': '帮我制定一份为期 3 天的线性代数期中复习计划。',
+  'Hermes is restarting. Try again in a few seconds.': 'Hermes 正在重启，请几秒后再试。',
+  'Up late, Haoming': '夜深了，Haoming',
+  'Good morning, Haoming': '早上好，Haoming',
+  'Good afternoon, Haoming': '下午好，Haoming',
+  'Good evening, Haoming': '晚上好，Haoming',
+  'Older': '更早',
+  'Today': '今天',
+  'Yesterday': '昨天',
+  'Previous 7 days': '过去 7 天',
+  'Previous 30 days': '过去 30 天',
+  'Copy': '复制',
+  'Copied': '已复制',
+  'Choose model': '选择模型',
+  'Default': '默认',
+  'Auto': '自动',
+  'Hermes agent with all tools; picks a model by how hard the question is': '带全部工具的 Hermes 智能体，按问题难度自动选择模型',
+  'Fast Anthropic model': 'Anthropic 的快速模型',
+  'Balanced Anthropic model': 'Anthropic 的均衡模型',
+  'Most capable Anthropic model': 'Anthropic 的最强模型',
+  'Fast OpenAI model': 'OpenAI 的快速模型',
+  'Balanced OpenAI model': 'OpenAI 的均衡模型',
+  'Most capable OpenAI model': 'OpenAI 的最强模型',
+  'Chat title': '对话标题',
+  'Options for {0}': '“{0}”的选项',
+  'Rename': '重命名',
+  'Delete': '删除',
+  'Results': '搜索结果',
+  'Rename failed': '重命名失败',
+  'Chats': '对话列表',
+  'New chat': '新对话',
+  'Hide chats': '隐藏对话列表',
+  'Show chats': '显示对话列表',
+  'Search chats': '搜索对话',
+  'Loading…': '加载中…',
+  'No chats match “{0}”.': '没有与“{0}”匹配的对话。',
+  'Your chats will show up here.': '你的对话会显示在这里。',
+  'Deleting…': '正在删除…',
+  '“{0}” will be permanently deleted.': '“{0}”将被永久删除。',
+  'Delete failed': '删除失败',
+  'Delete chat?': '删除这个对话？',
+  'Thinking': '思考中',
+  'Thought for {0}s': '思考了 {0} 秒',
+  'Thoughts': '思考过程',
+  'Edit message': '编辑消息',
+  'Cancel': '取消',
+  'Send': '发送',
+  'Assistant is typing': '助手正在输入',
+  'Something went wrong.': '出了点问题。',
+  'Retry': '重试',
+  'Stopped': '已停止',
+  'Interrupted — the reply was cut off.': '已中断，回复未完成。',
+  'Regenerate': '重新生成',
+  '{0} routed this to {1}': '{0} 将本次请求交给了 {1}',
+  'The Workshop plugin is off. Turn it on in Capabilities → Plugins.': '工坊插件未启用，请在“能力 → 插件”中开启。',
+  'Sent to the builder agent. Follow the build on the Workshop page.': '已交给构建智能体，可在工坊页查看进度。',
+  'Message': '消息',
+  'Ask anything': '有什么想问的',
+  'Build this into the Webapp (Workshop agent)': '把它做进 Webapp（工坊智能体）',
+  'Build this into the Webapp': '把它做进 Webapp',
+  'Build': '构建',
+  'Stop': '停止',
+  'Stop generating': '停止生成',
+  'Send (Enter)': '发送 (Enter)',
+  'Send message': '发送消息',
+  'Message not sent': '消息未发送',
+  'Could not stop': '无法停止',
+  'What can I help with?': '有什么可以帮你的？',
+  'Scroll to bottom': '滚动到底部',
+  'Answers can be wrong. Check anything important.': '回答可能有误，重要内容请自行核实。',
+  'No such conversation.': '找不到这个对话。',
+  'A reply is still streaming. Stop it first.': '回复仍在生成中，请先停止。',
+  'Title is empty.': '标题不能为空。',
+  'Message is empty.': '消息不能为空。',
+  'That message is gone.': '这条消息已不存在。',
+  'Nothing to regenerate.': '没有可重新生成的内容。',
+  'That reply is no longer streaming.': '这条回复已不在生成中。',
+  'The turn took longer than 30 minutes and was stopped.': '本轮回复超过 30 分钟，已被停止。'
+}
+let LOCALE = 'en'
+const isZh = () => String(LOCALE).toLowerCase().startsWith('zh')
+/** Translate an English UI string; `{0}`, `{1}` are filled from args. */
+const tr = (s, ...args) => {
+  let out = (isZh() && ZH[s]) || s
+  args.forEach((a, i) => { out = out.replaceAll(`{${i}}`, String(a)) })
+  return out
+}
+/** Wrap a registered root component: tracks the app locale and remounts on a switch. */
+const localized = Component => props => {
+  const { locale } = useI18n()
+  LOCALE = locale
+  return h(Component, { ...props, key: locale })
+}
 
 const api = {
   models: () => rest('/models'),
@@ -66,10 +177,10 @@ const SUGGESTIONS = [
 
 const errText = err => {
   const raw = err instanceof Error ? err.message : String(err)
-  if (/gateway_not_ready|draining/.test(raw)) return 'Hermes is restarting. Try again in a few seconds.'
+  if (/gateway_not_ready|draining/.test(raw)) return tr('Hermes is restarting. Try again in a few seconds.')
   const m = raw.match(/"detail"\s*:\s*"((?:[^"\\]|\\.)+)"/)
 
-  return m ? m[1].replace(/\\"/g, '"') : raw.replace(/^\d{3}:\s*/, '')
+  return tr(m ? m[1].replace(/\\"/g, '"') : raw.replace(/^\d{3}:\s*/, ''))
 }
 
 const is404 = err => /^404\b/.test(err instanceof Error ? err.message : String(err))
@@ -78,24 +189,22 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
 function greeting() {
   const hr = new Date().getHours()
-  const part = hr < 5 ? 'Up late' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'
-
-  return `${part}, Haoming`
+  return hr < 5 ? tr('Up late, Haoming') : hr < 12 ? tr('Good morning, Haoming') : hr < 18 ? tr('Good afternoon, Haoming') : tr('Good evening, Haoming')
 }
 
 function dayBucket(iso) {
-  if (!iso) return 'Older'
+  if (!iso) return tr('Older')
   const d = new Date(iso)
   const start = new Date()
   start.setHours(0, 0, 0, 0)
   const days = Math.floor((start.getTime() - d.getTime()) / 86_400_000) + 1
 
-  if (d >= start) return 'Today'
-  if (days <= 1) return 'Yesterday'
-  if (days <= 7) return 'Previous 7 days'
-  if (days <= 30) return 'Previous 30 days'
+  if (d >= start) return tr('Today')
+  if (days <= 1) return tr('Yesterday')
+  if (days <= 7) return tr('Previous 7 days')
+  if (days <= 30) return tr('Previous 30 days')
 
-  return d.toLocaleDateString(undefined, { month: 'long', year: d.getFullYear() === start.getFullYear() ? undefined : 'numeric' })
+  return d.toLocaleDateString(isZh() ? 'zh-CN' : undefined, { month: 'long', year: d.getFullYear() === start.getFullYear() ? undefined : 'numeric' })
 }
 
 function useWidth(ref) {
@@ -137,7 +246,7 @@ function useStored(key, initial) {
 }
 
 function modelLabel(models, id) {
-  return models.find(m => m.id === id)?.label || id
+  return tr(models.find(m => m.id === id)?.label || id)
 }
 
 function IconButton({ icon, label, onClick, className = '', disabled, active, size = '0.95rem' }) {
@@ -158,7 +267,7 @@ function IconButton({ icon, label, onClick, className = '', disabled, active, si
   )
 }
 
-function CopyAction({ text, label = 'Copy' }) {
+function CopyAction({ text, label = tr('Copy') }) {
   const [done, setDone] = useState(false)
 
   useEffect(() => {
@@ -170,7 +279,7 @@ function CopyAction({ text, label = 'Copy' }) {
 
   return h(IconButton, {
     icon: done ? 'check' : 'copy',
-    label: done ? 'Copied' : label,
+    label: done ? tr('Copied') : label,
     onClick: async () => {
       await writeClipboardText(text)
       setDone(true)
@@ -191,8 +300,8 @@ function ModelPicker({ models, value, onChange }) {
       { asChild: true },
       h(
         'button',
-        { className: 'ch-model-btn', type: 'button', 'aria-label': 'Choose model' },
-        h('span', { className: 'ch-model-name' }, current?.label || value),
+        { className: 'ch-model-btn', type: 'button', 'aria-label': tr('Choose model') },
+        h('span', { className: 'ch-model-name' }, tr(current?.label || value)),
         h(Codicon, { name: 'chevron-down', size: '0.8rem' })
       )
     ),
@@ -211,8 +320,8 @@ function ModelPicker({ models, value, onChange }) {
             h(
               'div',
               { className: 'ch-model-item-text' },
-              h('span', { className: 'ch-model-item-label' }, m.label, m.id === 'auto' ? h('span', { className: 'ch-badge' }, 'Default') : null),
-              m.description ? h('span', { className: 'ch-model-item-desc' }, m.description) : null
+              h('span', { className: 'ch-model-item-label' }, tr(m.label), m.id === 'auto' ? h('span', { className: 'ch-badge' }, tr('Default')) : null),
+              m.description ? h('span', { className: 'ch-model-item-desc' }, tr(m.description)) : null
             ),
             m.id === value ? h(Codicon, { name: 'check', size: '0.85rem', className: 'ch-model-check' }) : null
           )
@@ -247,7 +356,7 @@ function RailRow({ conv, active, onOpen, onRename, onDelete }) {
       'div',
       { className: 'ch-row is-editing' },
       h('input', {
-        'aria-label': 'Chat title',
+        'aria-label': tr('Chat title'),
         className: 'ch-row-input',
         onBlur: commit,
         onChange: e => setTitle(e.target.value),
@@ -266,8 +375,8 @@ function RailRow({ conv, active, onOpen, onRename, onDelete }) {
     { className: `ch-row${active ? ' is-active' : ''}` },
     h(
       'button',
-      { className: 'ch-row-main', onClick: () => onOpen(conv.id), title: conv.title, type: 'button' },
-      h('span', { className: 'ch-row-title' }, conv.title),
+      { className: 'ch-row-main', onClick: () => onOpen(conv.id), title: tr(conv.title), type: 'button' },
+      h('span', { className: 'ch-row-title' }, tr(conv.title)),
       conv.snippet ? h('span', { className: 'ch-row-snippet' }, conv.snippet) : null
     ),
     h(
@@ -276,13 +385,13 @@ function RailRow({ conv, active, onOpen, onRename, onDelete }) {
       h(
         DropdownMenuTrigger,
         { asChild: true },
-        h('button', { 'aria-label': `Options for ${conv.title}`, className: 'ch-row-more', type: 'button' }, h(Codicon, { name: 'ellipsis', size: '0.9rem' }))
+        h('button', { 'aria-label': tr('Options for {0}', tr(conv.title)), className: 'ch-row-more', type: 'button' }, h(Codicon, { name: 'ellipsis', size: '0.9rem' }))
       ),
       h(
         DropdownMenuContent,
         { align: 'start' },
-        h(DropdownMenuItem, { onSelect: () => setEditing(true) }, h(Codicon, { name: 'edit', size: '0.85rem' }), 'Rename'),
-        h(DropdownMenuItem, { onSelect: () => onDelete(conv), variant: 'destructive' }, h(Codicon, { name: 'trash', size: '0.85rem' }), 'Delete')
+        h(DropdownMenuItem, { onSelect: () => setEditing(true) }, h(Codicon, { name: 'edit', size: '0.85rem' }), tr('Rename')),
+        h(DropdownMenuItem, { onSelect: () => onDelete(conv), variant: 'destructive' }, h(Codicon, { name: 'trash', size: '0.85rem' }), tr('Delete'))
       )
     )
   )
@@ -304,7 +413,7 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
   const conversations = data?.conversations ?? []
 
   const groups = useMemo(() => {
-    if (debounced) return [['Results', conversations]]
+    if (debounced) return [[tr('Results'), conversations]]
     const out = []
     for (const c of conversations) {
       const b = dayBucket(c.updated_at)
@@ -321,13 +430,13 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
       await api.rename(id, title)
       qc.invalidateQueries({ queryKey: LIST_KEY })
     } catch (err) {
-      host.notify({ kind: 'error', title: 'Rename failed', message: errText(err) })
+      host.notify({ kind: 'error', title: tr('Rename failed'), message: errText(err) })
     }
   }
 
   return h(
     'aside',
-    { className: `ch-rail${overlay ? ' is-overlay' : ''}`, 'aria-label': 'Chats' },
+    { className: `ch-rail${overlay ? ' is-overlay' : ''}`, 'aria-label': tr('Chats') },
     h(
       'div',
       { className: 'ch-rail-head' },
@@ -335,19 +444,19 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
         'button',
         { className: 'ch-new-btn', onClick: onNew, type: 'button' },
         h(Codicon, { name: 'edit', size: '0.95rem' }),
-        h('span', null, 'New chat')
+        h('span', null, tr('New chat'))
       ),
-      h(IconButton, { icon: 'layout-sidebar-left', label: 'Hide chats', onClick: onClose })
+      h(IconButton, { icon: 'layout-sidebar-left', label: tr('Hide chats'), onClick: onClose })
     ),
     h(
       'label',
       { className: 'ch-search' },
       h(Codicon, { name: 'search', size: '0.85rem' }),
       h('input', {
-        'aria-label': 'Search chats',
+        'aria-label': tr('Search chats'),
         onChange: e => setQuery(e.target.value),
         onKeyDown: e => e.key === 'Escape' && setQuery(''),
-        placeholder: 'Search chats',
+        placeholder: tr('Search chats'),
         type: 'search',
         value: query
       })
@@ -358,9 +467,9 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
       error
         ? h('div', { className: 'ch-rail-empty' }, errText(error))
         : isLoading
-          ? h('div', { className: 'ch-rail-empty' }, 'Loading…')
+          ? h('div', { className: 'ch-rail-empty' }, tr('Loading…'))
           : conversations.length === 0
-            ? h('div', { className: 'ch-rail-empty' }, debounced ? `No chats match “${debounced}”.` : 'Your chats will show up here.')
+            ? h('div', { className: 'ch-rail-empty' }, debounced ? tr('No chats match “{0}”.', debounced) : tr('Your chats will show up here.'))
             : groups.map(([label, items]) =>
                 h(
                   'section',
@@ -380,9 +489,9 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
               )
     ),
     h(ConfirmDialog, {
-      confirmLabel: 'Delete',
-      busyLabel: 'Deleting…',
-      description: pendingDelete ? `“${pendingDelete.title}” will be permanently deleted.` : '',
+      confirmLabel: tr('Delete'),
+      busyLabel: tr('Deleting…'),
+      description: pendingDelete ? tr('“{0}” will be permanently deleted.', tr(pendingDelete.title)) : '',
       destructive: true,
       onClose: () => setPendingDelete(null),
       onConfirm: async () => {
@@ -391,7 +500,7 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
           await api.remove(target.id)
         } catch (err) {
           if (!is404(err)) {
-            host.notify({ kind: 'error', title: 'Delete failed', message: errText(err) })
+            host.notify({ kind: 'error', title: tr('Delete failed'), message: errText(err) })
 
             return
           }
@@ -400,7 +509,7 @@ function Rail({ activeId, onOpen, onNew, onClose, onDeleted, overlay }) {
         onDeleted(target.id)
       },
       open: Boolean(pendingDelete),
-      title: 'Delete chat?'
+      title: tr('Delete chat?')
     })
   )
 }
@@ -417,7 +526,7 @@ function Reasoning({ text, seconds, live }) {
       'button',
       { 'aria-expanded': open, className: 'ch-reasoning-head', onClick: () => setOpen(o => !o), type: 'button' },
       h(Codicon, { name: 'sparkle', size: '0.8rem' }),
-      h('span', { className: live ? 'ch-shimmer' : '' }, live ? 'Thinking' : seconds ? `Thought for ${Math.max(1, Math.round(seconds))}s` : 'Thoughts'),
+      h('span', { className: live ? 'ch-shimmer' : '' }, live ? tr('Thinking') : seconds ? tr('Thought for {0}s', Math.max(1, Math.round(seconds))) : tr('Thoughts')),
       h(Codicon, { className: 'ch-caret', name: 'chevron-right', size: '0.75rem' })
     ),
     open ? h('div', { className: 'ch-reasoning-body' }, text) : null
@@ -457,7 +566,7 @@ function UserMessage({ msg, editable, busy, onEdit }) {
         'div',
         { className: 'ch-edit' },
         h('textarea', {
-          'aria-label': 'Edit message',
+          'aria-label': tr('Edit message'),
           className: 'ch-edit-input',
           onChange: e => {
             setDraft(e.target.value)
@@ -477,8 +586,8 @@ function UserMessage({ msg, editable, busy, onEdit }) {
         h(
           'div',
           { className: 'ch-edit-actions' },
-          h('button', { className: 'ch-btn', onClick: () => setEditing(false), type: 'button' }, 'Cancel'),
-          h('button', { className: 'ch-btn is-primary', disabled: !draft.trim(), onClick: submit, type: 'button' }, 'Send')
+          h('button', { className: 'ch-btn', onClick: () => setEditing(false), type: 'button' }, tr('Cancel')),
+          h('button', { className: 'ch-btn is-primary', disabled: !draft.trim(), onClick: submit, type: 'button' }, tr('Send'))
         )
       )
     )
@@ -492,7 +601,7 @@ function UserMessage({ msg, editable, busy, onEdit }) {
       'div',
       { className: 'ch-actions ch-actions-user' },
       h(CopyAction, { text: msg.content }),
-      editable ? h(IconButton, { disabled: busy, icon: 'edit', label: 'Edit message', onClick: () => setEditing(true) }) : null
+      editable ? h(IconButton, { disabled: busy, icon: 'edit', label: tr('Edit message'), onClick: () => setEditing(true) }) : null
     )
   )
 }
@@ -507,29 +616,29 @@ function AssistantMessage({ msg, models, isLast, busy, onRegenerate }) {
     'div',
     { className: `ch-msg ch-assistant${isLast ? ' is-last' : ''}` },
     msg.reasoning ? h(Reasoning, { live: live && !msg.content, seconds: msg.reasoning_s, text: msg.reasoning }) : null,
-    waiting && !msg.reasoning ? h('div', { className: 'ch-typing', 'aria-label': 'Assistant is typing' }, h('span'), h('span'), h('span')) : null,
+    waiting && !msg.reasoning ? h('div', { className: 'ch-typing', 'aria-label': tr('Assistant is typing') }, h('span'), h('span'), h('span')) : null,
     msg.content ? h('div', { className: `ch-md${live ? ' is-live' : ''}` }, h(MessageTextContent, { media: false, text: msg.content })) : null,
     msg.status === 'error'
       ? h(
           'div',
           { className: 'ch-error', role: 'alert' },
           h(Codicon, { name: 'error', size: '0.9rem' }),
-          h('span', null, msg.error || 'Something went wrong.'),
-          isLast ? h('button', { className: 'ch-btn', disabled: busy, onClick: onRegenerate, type: 'button' }, 'Retry') : null
+          h('span', null, msg.error ? tr(msg.error) : tr('Something went wrong.')),
+          isLast ? h('button', { className: 'ch-btn', disabled: busy, onClick: onRegenerate, type: 'button' }, tr('Retry')) : null
         )
       : null,
     msg.status === 'stopped' || msg.status === 'interrupted'
-      ? h('div', { className: 'ch-note' }, msg.status === 'stopped' ? 'Stopped' : 'Interrupted — the reply was cut off.')
+      ? h('div', { className: 'ch-note' }, msg.status === 'stopped' ? tr('Stopped') : tr('Interrupted — the reply was cut off.'))
       : null,
     !live
       ? h(
           'div',
           { className: 'ch-actions' },
           msg.content ? h(CopyAction, { text: msg.content }) : null,
-          isLast ? h(IconButton, { disabled: busy, icon: 'refresh', label: 'Regenerate', onClick: onRegenerate }) : null,
+          isLast ? h(IconButton, { disabled: busy, icon: 'refresh', label: tr('Regenerate'), onClick: onRegenerate }) : null,
           h(
             Tip,
-            { label: served ? `${label} routed this to ${served}` : label },
+            { label: served ? tr('{0} routed this to {1}', label, served) : label },
             h('span', { className: 'ch-model-tag' }, served ? `${label} · ${served}` : label)
           )
         )
@@ -545,12 +654,12 @@ const BUILD_RE = /^\/build\s+/i
 async function handToWorkshop(text) {
   const ws = window.hermesWorkshop
   if (!ws) {
-    host.notify({ kind: 'error', message: 'The Workshop plugin is off. Turn it on in Capabilities → Plugins.' })
+    host.notify({ kind: 'error', message: tr('The Workshop plugin is off. Turn it on in Capabilities → Plugins.') })
     return false
   }
   try {
     await ws.build(text, 'chat')
-    host.notify({ kind: 'success', message: 'Sent to the builder agent. Follow the build on the Workshop page.' })
+    host.notify({ kind: 'success', message: tr('Sent to the builder agent. Follow the build on the Workshop page.') })
     host.navigate('/workshop')
     return true
   } catch (err) {
@@ -609,7 +718,7 @@ function Composer({ onSend, onStop, streaming, disabled, autoFocus, models, mode
     'div',
     { className: 'ch-composer', onClick: e => e.target === e.currentTarget && ref.current?.focus() },
     h('textarea', {
-      'aria-label': 'Message',
+      'aria-label': tr('Message'),
       className: 'ch-input',
       onChange: e => {
         setText(e.target.value)
@@ -621,7 +730,7 @@ function Composer({ onSend, onStop, streaming, disabled, autoFocus, models, mode
           send()
         }
       },
-      placeholder: 'Ask anything',
+      placeholder: tr('Ask anything'),
       ref,
       rows: 1,
       value: text
@@ -633,26 +742,26 @@ function Composer({ onSend, onStop, streaming, disabled, autoFocus, models, mode
       h('span', { className: 'ch-bar-spacer' }),
       h(
         Tip,
-        { label: 'Build this into the Webapp (Workshop agent)' },
+        { label: tr('Build this into the Webapp (Workshop agent)') },
         h(
           'button',
-          { 'aria-label': 'Build this into the Webapp', className: 'ch-build', disabled: !text.trim(), onClick: () => build(text), type: 'button' },
+          { 'aria-label': tr('Build this into the Webapp'), className: 'ch-build', disabled: !text.trim(), onClick: () => build(text), type: 'button' },
           h(Codicon, { name: 'tools', size: '0.95rem' }),
-          h('span', null, 'Build')
+          h('span', null, tr('Build'))
         )
       ),
       streaming
         ? h(
             Tip,
-            { label: 'Stop' },
-            h('button', { 'aria-label': 'Stop generating', className: 'ch-send is-stop', onClick: onStop, type: 'button' }, h('span', { className: 'ch-stop-square' }))
+            { label: tr('Stop') },
+            h('button', { 'aria-label': tr('Stop generating'), className: 'ch-send is-stop', onClick: onStop, type: 'button' }, h('span', { className: 'ch-stop-square' }))
           )
         : h(
             Tip,
-            { label: 'Send (Enter)' },
+            { label: tr('Send (Enter)') },
             h(
               'button',
-              { 'aria-label': 'Send message', className: 'ch-send', disabled: !text.trim() || disabled, onClick: send, type: 'button' },
+              { 'aria-label': tr('Send message'), className: 'ch-send', disabled: !text.trim() || disabled, onClick: send, type: 'button' },
               h(Codicon, { name: 'arrow-up', size: '1.05rem' })
             )
           )
@@ -857,7 +966,7 @@ function ChatPage() {
       adopt(conversation)
       refreshList()
     } catch (err) {
-      host.notify({ kind: 'error', title: 'Message not sent', message: errText(err) })
+      host.notify({ kind: 'error', title: tr('Message not sent'), message: errText(err) })
       if (conv) {
         api.get(conv.id).then(({ conversation }) => setConv(conversation)).catch(() => setConv(conv))
       } else {
@@ -896,7 +1005,7 @@ function ChatPage() {
     try {
       await api.stop(activeRun.id)
     } catch (err) {
-      if (!is404(err)) host.notify({ kind: 'error', title: 'Could not stop', message: errText(err) })
+      if (!is404(err)) host.notify({ kind: 'error', title: tr('Could not stop'), message: errText(err) })
     }
   }
 
@@ -946,11 +1055,11 @@ function ChatPage() {
           ? h(
               Fragment,
               null,
-              h(IconButton, { icon: 'layout-sidebar-left', label: 'Show chats', onClick: () => (narrow ? setDrawer(true) : setRailOpen(true)) }),
-              h(IconButton, { icon: 'edit', label: 'New chat', onClick: newChat })
+              h(IconButton, { icon: 'layout-sidebar-left', label: tr('Show chats'), onClick: () => (narrow ? setDrawer(true) : setRailOpen(true)) }),
+              h(IconButton, { icon: 'edit', label: tr('New chat'), onClick: newChat })
             )
           : null,
-        h('div', { className: 'ch-top-title' }, conv && !empty ? conv.title : '')
+        h('div', { className: 'ch-top-title' }, conv && !empty ? tr(conv.title) : '')
       ),
       loadError
         ? h('div', { className: 'ch-center' }, h('div', { className: 'ch-error' }, h(Codicon, { name: 'error', size: '0.9rem' }), loadError))
@@ -959,7 +1068,7 @@ function ChatPage() {
               'div',
               { className: 'ch-welcome' },
               h('h1', { className: 'ch-hello' }, greeting()),
-              h('p', { className: 'ch-hello-sub' }, 'What can I help with?'),
+              h('p', { className: 'ch-hello-sub' }, tr('What can I help with?')),
               h('div', { className: 'ch-welcome-composer' }, composer),
               h(
                 'div',
@@ -970,11 +1079,11 @@ function ChatPage() {
                     {
                       className: 'ch-suggestion',
                       key: s.label,
-                      onClick: () => window.dispatchEvent(new CustomEvent('hermes-chat:prefill', { detail: s.prompt })),
+                      onClick: () => window.dispatchEvent(new CustomEvent('hermes-chat:prefill', { detail: tr(s.prompt) })),
                       type: 'button'
                     },
                     h(Codicon, { name: s.icon, size: '0.9rem' }),
-                    h('span', null, s.label)
+                    h('span', null, tr(s.label))
                   )
                 )
               )
@@ -1006,10 +1115,10 @@ function ChatPage() {
                 'div',
                 { className: 'ch-dock' },
                 !atBottom
-                  ? h('button', { 'aria-label': 'Scroll to bottom', className: 'ch-jump', onClick: scrollToBottom, type: 'button' }, h(Codicon, { name: 'arrow-down', size: '0.9rem' }))
+                  ? h('button', { 'aria-label': tr('Scroll to bottom'), className: 'ch-jump', onClick: scrollToBottom, type: 'button' }, h(Codicon, { name: 'arrow-down', size: '0.9rem' }))
                   : null,
                 composer,
-                h('p', { className: 'ch-fineprint' }, 'Answers can be wrong. Check anything important.')
+                h('p', { className: 'ch-fineprint' }, tr('Answers can be wrong. Check anything important.'))
               )
             )
     )
@@ -1147,6 +1256,8 @@ function maybeLand() {
 
 // ---------------------------------------------------------------- plugin
 
+const LocalizedChatPage = localized(ChatPage)
+
 export default {
   id: ID,
   name: 'Chat',
@@ -1188,9 +1299,11 @@ export default {
       storage = null
     })
 
+    ctx.i18n.register({ en: { loc: 'en' }, zh: { loc: 'zh' }, 'zh-hant': { loc: 'zh' } })
+    LOCALE = ctx.i18n.t('loc')
+
     ctx.registerMany([
-      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(ChatPage) },
-      { id: 'nav', area: SIDEBAR_NAV_AREA, order: 0, data: { codicon: 'comment-discussion', label: 'Chat', path: PATH } },
+      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(LocalizedChatPage) },
       {
         // The sidebar Haoming wants: the core destinations first, setup/dev rows out of the way.
         // Lower `order` than other plugins' prefs, so this order wins; hidden rows come back if Chat is disabled.
@@ -1201,18 +1314,23 @@ export default {
           order: [`${ID}:nav`, 'mission-control:nav', 'inbox:nav', 'reminders:nav', 'mission-control:artifacts', 'workshop:nav'],
           hide: ['new-session', 'messaging', 'cron', 'inbox', 'artifacts']
         }
-      },
+      }
+    ])
+
+    // Plain-string labels are read at registration, so they are re-registered when the app language changes.
+    const registerLabels = () => ctx.registerMany([
+      { id: 'nav', area: SIDEBAR_NAV_AREA, order: 0, data: { codicon: 'comment-discussion', label: tr('Chat'), path: PATH } },
       {
         id: 'open',
         area: PALETTE_AREA,
-        data: { id: 'chat.open', label: 'Open Chat', keywords: ['chat', 'ask', 'gpt', 'claude', 'question'], run: () => host.navigate(PATH) }
+        data: { id: 'chat.open', label: tr('Open Chat'), keywords: ['chat', 'ask', 'gpt', 'claude', 'question'], run: () => host.navigate(PATH) }
       },
       {
         id: 'new',
         area: PALETTE_AREA,
         data: {
           id: 'chat.new',
-          label: 'Chat: New chat',
+          label: tr('Chat: New chat'),
           keywords: ['chat', 'new', 'conversation'],
           run: () => {
             storage?.set('conversation', null)
@@ -1226,16 +1344,23 @@ export default {
         area: PALETTE_AREA,
         data: {
           id: 'chat.toggleLanding',
-          label: 'Chat: Toggle opening on launch',
+          label: tr('Chat: Toggle opening on launch'),
           keywords: ['chat', 'landing', 'home', 'startup'],
           run: () => {
             const next = ctx.storage.get('landing', true) === false
             ctx.storage.set('landing', next)
-            host.notify({ kind: 'info', message: next ? 'The Webapp now opens on Chat.' : 'The Webapp no longer opens on Chat.' })
+            host.notify({ kind: 'info', message: next ? tr('The Webapp now opens on Chat.') : tr('The Webapp no longer opens on Chat.') })
           }
         }
       }
     ])
+
+    let disposeLabels = registerLabels()
+    ctx.i18n.onLocaleChange(() => {
+      LOCALE = ctx.i18n.t('loc')
+      disposeLabels()
+      disposeLabels = registerLabels()
+    })
 
     maybeLand()
   }

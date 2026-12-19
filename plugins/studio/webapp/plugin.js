@@ -20,7 +20,8 @@ import {
   DialogDescription,
   DialogTitle,
   SandboxedFrame,
-  STATUSBAR_AREAS
+  STATUSBAR_AREAS,
+  useI18n
 } from '@hermes/plugin-sdk'
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
@@ -30,6 +31,33 @@ const LINK_RE = /^\/api\/plugins\/studio\/a\/([a-z0-9][a-z0-9-]{2,80})\/?$/
 const FRAME_SANDBOX = 'allow-scripts allow-forms allow-downloads allow-pointer-lock'
 
 let rest = null
+
+// ---------------------------------------------------------------- i18n
+// English source strings are the keys. Missing entries fall back to English.
+const ZH = {
+  'Could not load this artifact.': '无法加载这个产物。',
+  'v{0} of {1}': 'v{0}（共 {1} 版）',
+  'Loading…': '加载中…',
+  'Narrated video': '讲解视频',
+  'Interactive page': '互动页面',
+  Reload: '重新加载',
+  'Open in a new tab': '在新标签页中打开',
+  'New tab': '新标签页'
+}
+let LOCALE = 'en'
+const isZh = () => String(LOCALE).toLowerCase().startsWith('zh')
+/** Translate an English UI string; `{0}`, `{1}` are filled from args. */
+const tr = (s, ...args) => {
+  let out = (isZh() && ZH[s]) || s
+  args.forEach((a, i) => { out = out.replaceAll(`{${i}}`, String(a)) })
+  return out
+}
+/** Wrap a registered root component: tracks the app locale and remounts on a switch. */
+const localized = Component => props => {
+  const { locale } = useI18n()
+  LOCALE = locale
+  return h(Component, { ...props, key: locale })
+}
 
 // ---------------------------------------------------------------- open-state store
 
@@ -73,7 +101,7 @@ function onDocumentClick(event) {
   if (!target || !target.sameOrigin || hosts === 0) return
   event.preventDefault()
   event.stopImmediatePropagation()
-  store.set({ ...target, title: (anchor.textContent || '').replace(/^\s*[▶✦]\s*(Watch|Open):\s*/u, '').trim() })
+  store.set({ ...target, title: (anchor.textContent || '').replace(/^\s*[▶✦]\s*(Watch|Open|观看|打开)[:：]\s*/u, '').trim() })
 }
 
 // ---------------------------------------------------------------- overlay
@@ -92,7 +120,7 @@ function Viewer({ target }) {
     setError('')
     rest(`/meta/${target.id}`)
       .then(m => live && setMeta(m))
-      .catch(err => live && setError(String(err?.message || err).replace(/^\d{3}:\s*/, '') || 'Could not load this artifact.'))
+      .catch(err => live && setError(String(err?.message || err).replace(/^\d{3}:\s*/, '') || tr('Could not load this artifact.')))
 
     return () => {
       live = false
@@ -112,13 +140,14 @@ function Viewer({ target }) {
 
   const title = meta?.title || target.title || 'Studio'
   const link = `${location.origin}${PREFIX}/a/${target.id}${versionQuery(target.v)}`
-  const versionLabel = meta ? `v${target.v || meta.version}${meta.version > 1 ? ` of ${meta.version}` : ''}` : ''
+  const shownVersion = meta ? target.v || meta.version : 0
+  const versionLabel = !meta ? '' : meta.version > 1 ? tr('v{0} of {1}', shownVersion, meta.version) : `v${shownVersion}`
 
   let body
   if (error) {
     body = h('div', { className: 'studio-empty', role: 'alert' }, h(Codicon, { name: 'warning' }), error)
   } else if (!meta) {
-    body = h('div', { className: 'studio-empty', role: 'status' }, 'Loading…')
+    body = h('div', { className: 'studio-empty', role: 'status' }, tr('Loading…'))
   } else if (meta.kind === 'video') {
     body = h('div', { className: 'studio-video' },
       h('video', { key: reload, src: `${PREFIX}/raw/${target.id}${versionQuery(target.v)}`, controls: true, autoPlay: true, playsInline: true, preload: 'auto', 'data-testid': 'studio-video' }))
@@ -131,11 +160,11 @@ function Viewer({ target }) {
       h(Codicon, { name: meta?.kind === 'video' ? 'play-circle' : 'sparkle', className: 'studio-icon' }),
       h(DialogTitle, { className: 'studio-title' }, title),
       versionLabel ? h('span', { className: 'studio-badge' }, versionLabel) : null,
-      h(DialogDescription, { className: 'studio-sr' }, meta?.kind === 'video' ? 'Narrated video' : 'Interactive page'),
+      h(DialogDescription, { className: 'studio-sr' }, tr(meta?.kind === 'video' ? 'Narrated video' : 'Interactive page')),
       h('span', { className: 'studio-spacer' }),
-      h('button', { type: 'button', className: 'studio-btn', onClick: () => setReload(n => n + 1), title: 'Reload' }, h(Codicon, { name: 'refresh' })),
-      h('a', { className: 'studio-btn', href: link, target: '_blank', rel: 'noopener noreferrer', 'data-studio-passthrough': '', title: 'Open in a new tab' },
-        h(Codicon, { name: 'link-external' }), h('span', null, 'New tab')),
+      h('button', { type: 'button', className: 'studio-btn', onClick: () => setReload(n => n + 1), title: tr('Reload') }, h(Codicon, { name: 'refresh' })),
+      h('a', { className: 'studio-btn', href: link, target: '_blank', rel: 'noopener noreferrer', 'data-studio-passthrough': '', title: tr('Open in a new tab') },
+        h(Codicon, { name: 'link-external' }), h('span', null, tr('New tab'))),
       h('span', { className: 'studio-close-gap' })),
     h('div', { className: 'studio-body' }, body))
 }
@@ -200,6 +229,7 @@ export default {
     })
 
     ctx.addEventListener(document, 'click', onDocumentClick, true)
-    ctx.register({ id: 'host', area: STATUSBAR_AREAS.right, order: 999, render: () => h(StudioHost) })
+    const LocalStudioHost = localized(StudioHost)
+    ctx.register({ id: 'host', area: STATUSBAR_AREAS.right, order: 999, render: () => h(LocalStudioHost) })
   }
 }

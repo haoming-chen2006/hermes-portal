@@ -41,6 +41,7 @@ import {
   Switch,
   Textarea,
   Tip,
+  useI18n,
   useMutation,
   useQuery,
   useQueryClient
@@ -55,6 +56,235 @@ const timelineKey = id => [...KEY, 'timeline', id]
 const RULES_SKILL = 'claude-code-rules'
 
 let rest = null
+
+// ---------------------------------------------------------------- i18n
+// English source strings are the keys. Missing entries fall back to English.
+const ZH = {
+  'Reminders': '提醒',
+  'Open Reminders': '打开提醒',
+  'just now': '刚刚',
+  '{0}m ago': '{0} 分钟前',
+  '{0}h ago': '{0} 小时前',
+  '{0}d ago': '{0} 天前',
+  'due now': '马上',
+  'in {0}m': '{0} 分钟后',
+  'in {0}h': '{0} 小时后',
+  'in {0}d': '{0} 天后',
+  'Today {0}': '今天 {0}',
+  'Yesterday {0}': '昨天 {0}',
+  'Every minute': '每分钟',
+  'Every hour': '每小时',
+  'Every day': '每天',
+  'Every {0} minutes': '每 {0} 分钟',
+  'Every {0} hours': '每 {0} 小时',
+  'Every {0} days': '每 {0} 天',
+  'Daily at {0}': '每天 {0}',
+  'Weekdays at {0}': '工作日 {0}',
+  'Missing': '已丢失',
+  'The cron job behind this reminder is gone.': '这个提醒对应的定时任务已不存在。',
+  'Checking': '检查中',
+  'Running': '运行中',
+  'Starting': '启动中',
+  'Paused': '已暂停',
+  'Last run failed': '上次运行失败',
+  'Active': '运行正常',
+  'Failing': '失败',
+  'paused': '已暂停',
+  '{0} · checked {1}': '{0} · {1}检查',
+  'No changes reported yet': '尚未报告任何变化',
+  'No reports yet': '还没有报告',
+  '{0} reports': '{0} 份报告',
+  'Other Hermes jobs': '其他 Hermes 任务',
+  'Manage in the classic Scheduled jobs view': '在经典的定时任务视图中管理',
+  'Rules skill: {0}': '规则技能：{0}',
+  'Every reminder loads the {0} skill, generated from ~/.claude/CLAUDE.md and your Claude Code memory index, plus Hermes\' own memory and SOUL.md. Re-synced when they change.': '每个提醒都会加载 {0} 技能（由 ~/.claude/CLAUDE.md 和你的 Claude Code 记忆索引生成），以及 Hermes 自身的记忆和 SOUL.md。内容变化时会重新同步。',
+  'Runs know your Claude rules + {0} memory files': '运行时会带上你的 Claude 规则和 {0} 个记忆文件',
+  ' · synced {0}': ' · {0}同步',
+  'Latest': '最新',
+  'Change': '变化',
+  'Copy report': '复制报告',
+  'Report copied': '报告已复制',
+  'Show less': '收起',
+  'Show full report': '显示完整报告',
+  'Checked {0}× — no change worth reporting': '检查了 {0} 次，没有值得报告的变化',
+  '{0} quiet run — nothing to report': '{0} 次运行无需报告',
+  '{0} quiet runs — nothing to report': '{0} 次运行无需报告',
+  'Run failed': '运行失败',
+  'loading': '加载中',
+  ' Loading reports…': ' 正在加载报告…',
+  'Could not load reports': '无法加载报告',
+  'Watching quietly': '正在静静监控',
+  'The first check records a baseline. You get a report only when the page changes in a way that matches your condition.': '首次检查会记录基线。只有当页面出现符合你条件的变化时，才会生成报告。',
+  'The first report lands {0}. Use Run now to get one immediately.': '首份报告预计{0}送达。点击“立即运行”可马上生成一份。',
+  'The first report lands on the next run. Use Run now to get one immediately.': '首份报告将在下次运行时生成。点击“立即运行”可马上生成一份。',
+  'Places a real phone call through Twilio when a report is written.': '生成报告时，通过 Twilio 拨打真实电话。',
+  'Twilio is not set up yet, so the call runs as a dry run and the report says so.': 'Twilio 尚未配置，电话只做演练，报告中会注明。',
+  'Call': '电话',
+  'Call · dry run': '电话 · 演练',
+  'Report when': '报告条件',
+  'the page’s meaningful content changes': '页面的实质内容发生变化',
+  'Last check failed {0}: {1}': '上次检查失败（{0}）：{1}',
+  'Last checked {0}': '上次检查：{0}',
+  'Last checked {0} · “{1}”': '上次检查：{0} · “{1}”',
+  'Not checked yet': '尚未检查',
+  '{0} check': '检查 {0} 次',
+  '{0} checks': '检查 {0} 次',
+  '{0} page change': '页面变化 {0} 次',
+  '{0} page changes': '页面变化 {0} 次',
+  '{0} reported': '已报告 {0} 次',
+  'Hide what Hermes sees': '隐藏 Hermes 看到的内容',
+  'What Hermes sees': 'Hermes 看到的内容',
+  'Loading…': '加载中…',
+  'No snapshot yet.': '还没有快照。',
+  'Already running': '已在运行',
+  'Checking the page': '正在检查页面',
+  'Run queued': '已加入队列',
+  'This reminder is running right now.': '这个提醒正在运行。',
+  'Hermes picks it up on the next scheduler tick, usually within a minute.': 'Hermes 会在下一次调度时执行，通常在一分钟内。',
+  'Back to reminders': '返回提醒列表',
+  'Resume it first': '请先恢复',
+  'Check the page now': '立即检查页面',
+  'Run once now (on top of the schedule)': '立即运行一次（不影响原定计划）',
+  'running': '运行中',
+  'Running…': '运行中…',
+  'Starting…': '启动中…',
+  'Check now': '立即检查',
+  'Run now': '立即运行',
+  'Resume': '恢复',
+  'Pause': '暂停',
+  'Edit': '编辑',
+  'Edit reminder': '编辑提醒',
+  'Delete': '删除',
+  'Delete reminder': '删除提醒',
+  'Watch · checks {0}': '监控 · {0}检查',
+  'Scheduled · {0}': '定时 · {0}',
+  'Next {0}': '下次：{0}',
+  'Last ran {0}': '上次运行：{0}',
+  'Reports': '报告',
+  '{0} report': '{0} 份报告',
+  '{0} quiet check': '{0} 次检查无变化',
+  '{0} quiet checks': '{0} 次检查无变化',
+  '{0} quiet run': '{0} 次运行无报告',
+  '{0} quiet runs': '{0} 次运行无报告',
+  '{0} failed': '{0} 次失败',
+  'Deleting…': '正在删除…',
+  'Removes its Hermes cron job and every saved report. This cannot be undone.': '将删除对应的 Hermes 定时任务和所有已保存的报告，且无法撤销。',
+  'Deleted': '已删除',
+  'Deleted “{0}”': '已删除“{0}”',
+  'Delete “{0}”?': '删除“{0}”？',
+  'Scheduled': '定时',
+  'Hermes runs a task every few hours or days and files a report each time.': 'Hermes 每隔几小时或几天执行一次任务，每次都会生成报告。',
+  'Watch': '监控',
+  'Hermes checks a page in the background and reports only when it changes.': 'Hermes 在后台检查一个网页，只有发生变化时才报告。',
+  '15 min': '15 分钟',
+  '30 min': '30 分钟',
+  '1 hr': '1 小时',
+  '3 hr': '3 小时',
+  '6 hr': '6 小时',
+  'Daily': '每天',
+  'Hours': '小时',
+  'Days': '天',
+  'Weekdays': '工作日',
+  'Every': '每',
+  'Every N hours': '每 N 小时',
+  'Every N days': '每 N 天',
+  'hour': '小时',
+  'hours': '小时',
+  'day': '天',
+  'days': '天',
+  'Cron expression': 'Cron 表达式',
+  'min hour day month weekday': '分 时 日 月 星期',
+  'Every day at': '每天',
+  'Mon–Fri at': '周一至周五',
+  'Time of day': '时间',
+  'Always loaded: your ~/.claude rules and Claude Code memory index': '始终加载：你的 ~/.claude 规则和 Claude Code 记忆索引',
+  'Your rules': '你的规则',
+  'Remove {0}': '移除 {0}',
+  'Add skill': '添加技能',
+  'Find a skill…': '查找技能…',
+  ' Loading skills…': ' 正在加载技能…',
+  'No skills match.': '没有匹配的技能。',
+  'Could not save': '无法保存',
+  'Could not create the reminder': '无法创建提醒',
+  'Reminder updated': '提醒已更新',
+  'Reminder created': '提醒已创建',
+  'Checking Twilio setup…': '正在检查 Twilio 配置…',
+  'Twilio isn’t set up yet, so this runs as a dry run: no call is placed and the report says so.': 'Twilio 尚未配置，因此只做演练：不会真正拨打电话，报告中会注明。',
+  'New reminder': '新建提醒',
+  'Changes apply from the next run.': '更改将从下次运行起生效。',
+  'Each reminder runs as a Hermes cron job in the background, even when this page is closed.': '每个提醒都作为 Hermes 定时任务在后台运行，关闭此页面也不受影响。',
+  'Kind of reminder': '提醒类型',
+  'Page to watch': '要监控的网页',
+  'Report when…': '报告条件…',
+  'a deal appears, or the price drops under $40 (blank = any real change)': '出现优惠，或价格降到 $40 以下（留空 = 任何实质变化）',
+  'Anything else Hermes should know (optional)': '还有什么需要告诉 Hermes 的（可选）',
+  'Only care about the 64 GB model. Include the checkout link.': '只关注 64 GB 版本，并附上结账链接。',
+  'What should Hermes do each time?': '每次要让 Hermes 做什么？',
+  'Check arXiv for new agent-tooling papers since the last report and summarize the three most relevant, with links.': '查看 arXiv 上自上次报告以来新发布的智能体工具论文，总结最相关的三篇并附上链接。',
+  'Check every': '检查间隔',
+  'Schedule': '执行计划',
+  'Name (optional)': '名称（可选）',
+  'Costco gift card restock': 'Costco 礼品卡补货',
+  'Agent papers digest': '智能体论文摘要',
+  'Skills': '技能',
+  'Notify': '通知',
+  'Every report lands in this timeline.': '每份报告都会出现在这条时间线上。',
+  'Show in Reminders': '在提醒中显示',
+  'Posts each report to your Discord home channel.': '把每份报告发到你的 Discord 主频道。',
+  'Discord is not connected to Hermes.': 'Discord 尚未连接到 Hermes。',
+  'Send to Discord': '发送到 Discord',
+  'Missing in ~/hermes-portal/.env: {0}': '~/hermes-portal/.env 中缺少：{0}',
+  'Call me': '给我打电话',
+  'Cancel': '取消',
+  'saving': '保存中',
+  'Save changes': '保存更改',
+  'Start watching': '开始监控',
+  'Create reminder': '创建提醒',
+  'Hermes keeps an eye on things for you': 'Hermes 替你盯着',
+  'Two kinds of reminders, both running in the background as Hermes cron jobs:': '提醒分两种，都作为 Hermes 定时任务在后台运行：',
+  'The run failed — see the timeline.': '运行失败，详见时间线。',
+  'New report': '有新报告',
+  'Checked — no change worth reporting': '已检查，没有值得报告的变化',
+  'Run finished with nothing to report': '运行结束，无需报告',
+  'Loading reminders': '正在加载提醒',
+  'The Reminders backend did not answer': '提醒后端没有响应',
+  'Try again': '重试',
+  'No reminders yet': '还没有提醒',
+  'Create one and it shows up here with every report it files.': '创建后，它和它生成的每份报告都会显示在这里。',
+  'Upkeep job: {0}': '维护任务：{0}',
+  'Select a reminder to see its reports.': '选择一个提醒以查看其报告。',
+  '{0} active': '{0} 个运行中',
+  '{0} active · next {1}': '{0} 个运行中 · 下次：{1}',
+  'Scheduled reports and page watches': '定时报告与网页监控',
+  '{0} reminder failing': '{0} 个提醒失败',
+  '{0} reminders failing': '{0} 个提醒失败',
+  'Hermes cron refused the change.': 'Hermes 定时任务拒绝了这次更改。',
+  'A watch needs a page URL starting with http:// or https://.': '监控需要一个以 http:// 或 https:// 开头的网页地址。',
+  'Tell Hermes what to do on each run.': '请告诉 Hermes 每次运行要做什么。',
+  'No such reminder.': '找不到这个提醒。',
+  'This reminder is paused. Resume it to run it.': '这个提醒已暂停，恢复后才能运行。',
+  'Deleting a reminder requires confirmation.': '删除提醒需要确认。',
+  'A cron expression has five fields, e.g. 0 9 * * 1.': 'Cron 表达式有五个字段，例如 0 9 * * 1。',
+  'Every N minutes: N must be between 5 and 1440.': '每 N 分钟：N 必须在 5 到 1440 之间。',
+  'Every N hours: N must be between 1 and 168.': '每 N 小时：N 必须在 1 到 168 之间。',
+  'Every N days: N must be between 1 and 60.': '每 N 天：N 必须在 1 到 60 之间。',
+  'The run failed.': '运行失败。',
+  'The agent reported a failure.': '智能体报告了一次失败。'
+}
+let LOCALE = 'en'
+const isZh = () => String(LOCALE).toLowerCase().startsWith('zh')
+/** Translate an English UI string; `{0}`, `{1}` are filled from args. */
+const tr = (s, ...args) => {
+  let out = (isZh() && ZH[s]) || s
+  args.forEach((a, i) => { out = out.replaceAll(`{${i}}`, String(a)) })
+  return out
+}
+/** Wrap a registered root component: tracks the app locale and remounts on a switch. */
+const localized = Component => props => {
+  const { locale } = useI18n()
+  LOCALE = locale
+  return h(Component, { ...props, key: locale })
+}
 
 const api = {
   overview: () => rest('/overview'),
@@ -75,41 +305,54 @@ const errText = err => {
   const raw = err instanceof Error ? err.message : String(err)
   const m = raw.match(/"detail"\s*:\s*"([^"]+)"/)
 
-  return m ? m[1] : raw.replace(/^\d{3}:\s*/, '')
+  return tr(m ? m[1] : raw.replace(/^\d{3}:\s*/, ''))
 }
 
 function ago(iso) {
   if (!iso) return ''
   const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
-  if (min < 1) return 'just now'
-  if (min < 60) return `${min}m ago`
+  if (min < 1) return tr('just now')
+  if (min < 60) return tr('{0}m ago', min)
   const hr = Math.round(min / 60)
-  if (hr < 24) return `${hr}h ago`
+  if (hr < 24) return tr('{0}h ago', hr)
   const d = Math.round(hr / 24)
 
-  return d < 14 ? `${d}d ago` : new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return d < 14 ? tr('{0}d ago', d) : new Date(iso).toLocaleDateString(isZh() ? 'zh-CN' : undefined, { month: 'short', day: 'numeric' })
 }
 
 function until(iso) {
   if (!iso) return ''
   const min = Math.round((new Date(iso).getTime() - Date.now()) / 60000)
-  if (min <= 0) return 'due now'
-  if (min < 60) return `in ${min}m`
+  if (min <= 0) return tr('due now')
+  if (min < 60) return tr('in {0}m', min)
   const hr = Math.round(min / 60)
-  if (hr < 24) return `in ${hr}h`
+  if (hr < 24) return tr('in {0}h', hr)
 
-  return `in ${Math.round(hr / 24)}d`
+  return tr('in {0}d', Math.round(hr / 24))
 }
 
-const fmtTime = iso => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+const fmtTime = iso => new Date(iso).toLocaleTimeString(isZh() ? 'zh-CN' : undefined, { hour: 'numeric', minute: '2-digit' })
 
 function fmtWhen(iso) {
   const d = new Date(iso)
   const today = new Date()
-  if (d.toDateString() === today.toDateString()) return `Today ${fmtTime(iso)}`
-  if (new Date(today.getTime() - 86400000).toDateString() === d.toDateString()) return `Yesterday ${fmtTime(iso)}`
+  if (d.toDateString() === today.toDateString()) return tr('Today {0}', fmtTime(iso))
+  if (new Date(today.getTime() - 86400000).toDateString() === d.toDateString()) return tr('Yesterday {0}', fmtTime(iso))
 
-  return d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return d.toLocaleString(isZh() ? 'zh-CN' : undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+}
+
+/** The schedule in the app language; English keeps the backend's label verbatim. */
+function scheduleLabel(r) {
+  const s = r.schedule
+  if (!isZh() || !s) return r.schedule_label
+  if (s.mode === 'minutes' || s.mode === 'hours' || s.mode === 'days') {
+    return Number(s.every) === 1 ? tr(`Every ${s.mode.slice(0, -1)}`) : tr(`Every {0} ${s.mode}`, s.every)
+  }
+  if (s.mode === 'daily') return tr('Daily at {0}', s.at)
+  if (s.mode === 'weekdays') return tr('Weekdays at {0}', s.at)
+
+  return r.schedule_label
 }
 
 function hostOf(url) {
@@ -138,13 +381,13 @@ function useNarrow(ref, px) {
 /** One status for a reminder, in the order a person cares about. */
 function statusOf(r) {
   const job = r.job
-  if (!job) return { tone: 'error', label: 'Missing', hint: 'The cron job behind this reminder is gone.' }
-  if (job.running) return { tone: 'live', label: r.kind === 'watch' ? 'Checking' : 'Running' }
-  if (job.queued) return { tone: 'live', label: 'Starting' }
-  if (!job.enabled) return { tone: 'paused', label: 'Paused' }
-  if (job.last_status && job.last_status !== 'ok') return { tone: 'error', label: 'Last run failed', hint: job.last_error }
+  if (!job) return { tone: 'error', label: tr('Missing'), hint: tr('The cron job behind this reminder is gone.') }
+  if (job.running) return { tone: 'live', label: r.kind === 'watch' ? tr('Checking') : tr('Running') }
+  if (job.queued) return { tone: 'live', label: tr('Starting') }
+  if (!job.enabled) return { tone: 'paused', label: tr('Paused') }
+  if (job.last_status && job.last_status !== 'ok') return { tone: 'error', label: tr('Last run failed'), hint: job.last_error }
 
-  return { tone: 'ok', label: 'Active' }
+  return { tone: 'ok', label: tr('Active') }
 }
 
 const busy = r => Boolean(r?.job?.running || r?.job?.queued)
@@ -169,9 +412,9 @@ function ReminderRow({ r, selected, onSelect }) {
   const sub =
     r.kind === 'watch'
       ? r.watch?.checked_at
-        ? `${hostOf(r.url)} · checked ${ago(r.watch.checked_at)}`
+        ? tr('{0} · checked {1}', hostOf(r.url), ago(r.watch.checked_at))
         : hostOf(r.url)
-      : r.schedule_label
+      : scheduleLabel(r)
 
   return h(
     'button',
@@ -190,9 +433,9 @@ function ReminderRow({ r, selected, onSelect }) {
       h('span', { className: 'rm-row-sub' }, sub),
       last
         ? h('span', { className: 'rm-row-last' }, h('span', { className: 'rm-row-when' }, ago(last.at)), ' ', last.headline)
-        : h('span', { className: 'rm-row-last is-empty' }, r.kind === 'watch' ? 'No changes reported yet' : 'No reports yet')
+        : h('span', { className: 'rm-row-last is-empty' }, r.kind === 'watch' ? tr('No changes reported yet') : tr('No reports yet'))
     ),
-    r.counts.reports ? h('span', { className: 'rm-row-count', title: `${r.counts.reports} reports` }, r.counts.reports) : null
+    r.counts.reports ? h('span', { className: 'rm-row-count', title: tr('{0} reports', r.counts.reports) }, r.counts.reports) : null
   )
 }
 
@@ -207,7 +450,7 @@ function OtherJobs({ jobs }) {
       'button',
       { className: 'rm-others-head', onClick: () => setOpen(o => !o), type: 'button', 'aria-expanded': open },
       h(Codicon, { name: open ? 'chevron-down' : 'chevron-right', size: '0.8rem' }),
-      h('span', null, 'Other Hermes jobs'),
+      h('span', null, tr('Other Hermes jobs')),
       h('span', { className: 'rm-faint' }, jobs.length)
     ),
     open
@@ -219,16 +462,16 @@ function OtherJobs({ jobs }) {
               'div',
               { className: `rm-other${j.enabled ? '' : ' is-paused'}`, key: j.id },
               h(StatusDot, {
-                status: !j.enabled ? { tone: 'paused', label: 'Paused' } : j.last_status && j.last_status !== 'ok' ? { tone: 'error', label: 'Failing' } : { tone: 'ok', label: 'Active' }
+                status: !j.enabled ? { tone: 'paused', label: tr('Paused') } : j.last_status && j.last_status !== 'ok' ? { tone: 'error', label: tr('Failing') } : { tone: 'ok', label: tr('Active') }
               }),
               h('span', { className: 'rm-other-name', title: j.name }, j.name),
-              h('span', { className: 'rm-other-meta' }, j.enabled ? (j.next_run_at ? until(j.next_run_at) : j.schedule) : 'paused')
+              h('span', { className: 'rm-other-meta' }, j.enabled ? (j.next_run_at ? until(j.next_run_at) : j.schedule) : tr('paused'))
             )
           ),
           h(
             'button',
             { className: 'rm-others-link', onClick: () => host.navigate(CRON_PATH), type: 'button' },
-            'Manage in the classic Scheduled jobs view',
+            tr('Manage in the classic Scheduled jobs view'),
             h(Codicon, { name: 'arrow-right', size: '0.75rem' })
           )
         )
@@ -238,11 +481,11 @@ function OtherJobs({ jobs }) {
 
 function RulesNote({ rules }) {
   if (!rules) return null
-  if (rules.error) return h('div', { className: 'rm-rules is-error' }, h(Codicon, { name: 'warning', size: '0.8rem' }), `Rules skill: ${rules.error}`)
+  if (rules.error) return h('div', { className: 'rm-rules is-error' }, h(Codicon, { name: 'warning', size: '0.8rem' }), tr('Rules skill: {0}', rules.error))
 
   return h(
     Tip,
-    { label: `Every reminder loads the ${RULES_SKILL} skill, generated from ~/.claude/CLAUDE.md and your Claude Code memory index, plus Hermes' own memory and SOUL.md. Re-synced when they change.` },
+    { label: tr("Every reminder loads the {0} skill, generated from ~/.claude/CLAUDE.md and your Claude Code memory index, plus Hermes' own memory and SOUL.md. Re-synced when they change.", RULES_SKILL) },
     h(
       'div',
       { className: 'rm-rules' },
@@ -250,8 +493,8 @@ function RulesNote({ rules }) {
       h(
         'span',
         null,
-        `Runs know your Claude rules + ${rules.memory_files} memory files`,
-        rules.synced_at ? h('span', { className: 'rm-faint' }, ` · synced ${ago(rules.synced_at)}`) : null
+        tr('Runs know your Claude rules + {0} memory files', rules.memory_files),
+        rules.synced_at ? h('span', { className: 'rm-faint' }, tr(' · synced {0}', ago(rules.synced_at))) : null
       )
     )
   )
@@ -275,17 +518,17 @@ function ReportCard({ item, kind, first }) {
       'header',
       { className: 'rm-report-head' },
       h('span', { className: 'rm-report-when' }, fmtWhen(item.at)),
-      first ? h('span', { className: 'rm-badge' }, 'Latest') : null,
-      kind === 'watch' ? h('span', { className: 'rm-badge is-change' }, 'Change') : null,
+      first ? h('span', { className: 'rm-badge' }, tr('Latest')) : null,
+      kind === 'watch' ? h('span', { className: 'rm-badge is-change' }, tr('Change')) : null,
       h('span', { className: 'rm-spacer' }),
       h(
         Tip,
-        { label: 'Copy report' },
+        { label: tr('Copy report') },
         h(
           Button,
           {
-            'aria-label': 'Copy report',
-            onClick: () => navigator.clipboard?.writeText(item.body).then(() => host.notify({ kind: 'success', message: 'Report copied' })),
+            'aria-label': tr('Copy report'),
+            onClick: () => navigator.clipboard?.writeText(item.body).then(() => host.notify({ kind: 'success', message: tr('Report copied') })),
             size: 'icon-xs',
             variant: 'ghost'
           },
@@ -298,7 +541,7 @@ function ReportCard({ item, kind, first }) {
       ? h(
           'button',
           { className: 'rm-more', onClick: () => setExpanded(e => !e), type: 'button' },
-          expanded ? 'Show less' : 'Show full report'
+          expanded ? tr('Show less') : tr('Show full report')
         )
       : null
   )
@@ -307,8 +550,10 @@ function ReportCard({ item, kind, first }) {
 function QuietRow({ item, kind }) {
   const label =
     kind === 'watch'
-      ? `Checked ${item.count}× — no change worth reporting`
-      : `${item.count} quiet run${item.count === 1 ? '' : 's'} — nothing to report`
+      ? tr('Checked {0}× — no change worth reporting', item.count)
+      : item.count === 1
+        ? tr('{0} quiet run — nothing to report', item.count)
+        : tr('{0} quiet runs — nothing to report', item.count)
   const span = item.count > 1 ? `${fmtWhen(item.from)} – ${fmtWhen(item.to)}` : fmtWhen(item.to)
 
   return h('div', { className: 'rm-quiet' }, h('span', { className: 'rm-tl-node is-quiet' }), h('span', null, label), h('span', { className: 'rm-quiet-when' }, span))
@@ -325,11 +570,11 @@ function ErrorRow({ item }) {
       'button',
       { className: 'rm-err-head', onClick: () => setOpen(o => !o), type: 'button', 'aria-expanded': open },
       h(Codicon, { name: 'error', size: '0.8rem' }),
-      h('span', null, 'Run failed'),
+      h('span', null, tr('Run failed')),
       h('span', { className: 'rm-quiet-when' }, fmtWhen(item.at)),
       h(Codicon, { name: open ? 'chevron-down' : 'chevron-right', size: '0.75rem' })
     ),
-    open ? h('div', { className: 'rm-err-body' }, h(Markdown, { text: item.body })) : null
+    open ? h('div', { className: 'rm-err-body' }, h(Markdown, { text: tr(item.body) })) : null
   )
 }
 
@@ -340,21 +585,23 @@ function Timeline({ r }) {
     refetchInterval: busy(r) ? 4000 : 60_000
   })
 
-  if (q.isLoading) return h('div', { className: 'rm-tl-loading' }, h(GlyphSpinner, { ariaLabel: 'loading' }), ' Loading reports…')
-  if (q.error) return h(ErrorState, { className: 'rm-inline-error', description: errText(q.error), title: 'Could not load reports' })
+  if (q.isLoading) return h('div', { className: 'rm-tl-loading' }, h(GlyphSpinner, { ariaLabel: tr('loading') }), tr(' Loading reports…'))
+  if (q.error) return h(ErrorState, { className: 'rm-inline-error', description: errText(q.error), title: tr('Could not load reports') })
   const items = q.data?.items ?? []
   if (!items.length) {
     return h(
       'div',
       { className: 'rm-tl-empty' },
       h(Codicon, { name: r.kind === 'watch' ? 'eye' : 'history', size: '1.4rem' }),
-      h('strong', null, r.kind === 'watch' ? 'Watching quietly' : 'No reports yet'),
+      h('strong', null, r.kind === 'watch' ? tr('Watching quietly') : tr('No reports yet')),
       h(
         'span',
         null,
         r.kind === 'watch'
-          ? 'The first check records a baseline. You get a report only when the page changes in a way that matches your condition.'
-          : `The first report lands ${r.job?.next_run_at ? until(r.job.next_run_at) : 'on the next run'}. Use Run now to get one immediately.`
+          ? tr('The first check records a baseline. You get a report only when the page changes in a way that matches your condition.')
+          : r.job?.next_run_at
+            ? tr('The first report lands {0}. Use Run now to get one immediately.', until(r.job.next_run_at))
+            : tr('The first report lands on the next run. Use Run now to get one immediately.')
       )
     )
   }
@@ -380,13 +627,13 @@ function NotifyChips({ r, call }) {
   return h(
     'div',
     { className: 'rm-chips' },
-    h('span', { className: 'rm-chip' }, h(Codicon, { name: 'bell', size: '0.7rem' }), 'Reminders'),
+    h('span', { className: 'rm-chip' }, h(Codicon, { name: 'bell', size: '0.7rem' }), tr('Reminders')),
     r.notify.discord ? h('span', { className: 'rm-chip' }, h(Codicon, { name: 'comment-discussion', size: '0.7rem' }), 'Discord') : null,
     r.notify.call
       ? h(
           Tip,
-          { label: call?.configured ? 'Places a real phone call through Twilio when a report is written.' : 'Twilio is not set up yet, so the call runs as a dry run and the report says so.' },
-          h('span', { className: `rm-chip${call?.configured ? '' : ' is-warn'}` }, h(Codicon, { name: 'call-outgoing', size: '0.7rem' }), call?.configured ? 'Call' : 'Call · dry run')
+          { label: call?.configured ? tr('Places a real phone call through Twilio when a report is written.') : tr('Twilio is not set up yet, so the call runs as a dry run and the report says so.') },
+          h('span', { className: `rm-chip${call?.configured ? '' : ' is-warn'}` }, h(Codicon, { name: 'call-outgoing', size: '0.7rem' }), call?.configured ? tr('Call') : tr('Call · dry run'))
         )
       : null,
     r.skills.map(s => h('span', { className: 'rm-chip is-skill', key: s }, h(Codicon, { name: 'library', size: '0.7rem' }), s))
@@ -410,8 +657,8 @@ function WatchCard({ r }) {
     h(
       'div',
       { className: 'rm-watch-cond' },
-      h('span', { className: 'rm-label' }, 'Report when'),
-      h('span', null, r.condition || 'the page’s meaningful content changes')
+      h('span', { className: 'rm-label' }, tr('Report when')),
+      h('span', null, r.condition || tr('the page’s meaningful content changes'))
     ),
     h(
       'div',
@@ -420,19 +667,27 @@ function WatchCard({ r }) {
         ? h(
             'span',
             { className: w.ok === false ? 'is-error' : '' },
-            w.ok === false ? `Last check failed ${ago(w.checked_at)}: ${w.error}` : `Last checked ${ago(w.checked_at)}${w.title ? ` · “${w.title.slice(0, 60)}”` : ''}`
+            w.ok === false
+              ? tr('Last check failed {0}: {1}', ago(w.checked_at), w.error)
+              : w.title
+                ? tr('Last checked {0} · “{1}”', ago(w.checked_at), w.title.slice(0, 60))
+                : tr('Last checked {0}', ago(w.checked_at))
           )
-        : h('span', null, 'Not checked yet'),
-      h('span', null, `${w.checks || 0} check${w.checks === 1 ? '' : 's'} · ${w.changes || 0} page change${w.changes === 1 ? '' : 's'} · ${r.counts.reports} reported`),
+        : h('span', null, tr('Not checked yet')),
+      h('span', null, [
+        tr(w.checks === 1 ? '{0} check' : '{0} checks', w.checks || 0),
+        tr(w.changes === 1 ? '{0} page change' : '{0} page changes', w.changes || 0),
+        tr('{0} reported', r.counts.reports)
+      ].join(' · ')),
       w.checks
-        ? h('button', { className: 'rm-link', onClick: () => setShowSnap(s => !s), type: 'button' }, showSnap ? 'Hide what Hermes sees' : 'What Hermes sees')
+        ? h('button', { className: 'rm-link', onClick: () => setShowSnap(s => !s), type: 'button' }, showSnap ? tr('Hide what Hermes sees') : tr('What Hermes sees'))
         : null
     ),
     showSnap
       ? h(
           'pre',
           { className: 'rm-snap' },
-          snap.isLoading ? 'Loading…' : snap.data?.text ?? 'No snapshot yet.'
+          snap.isLoading ? tr('Loading…') : snap.data?.text ?? tr('No snapshot yet.')
         )
       : null
   )
@@ -459,8 +714,8 @@ function Detail({ r, call, narrow, onBack, onEdit }) {
   const run = useAction(api.run, res =>
     host.notify({
       kind: 'info',
-      title: res.already_running ? 'Already running' : r.kind === 'watch' ? 'Checking the page' : 'Run queued',
-      message: res.already_running ? 'This reminder is running right now.' : 'Hermes picks it up on the next scheduler tick, usually within a minute.'
+      title: res.already_running ? tr('Already running') : r.kind === 'watch' ? tr('Checking the page') : tr('Run queued'),
+      message: res.already_running ? tr('This reminder is running right now.') : tr('Hermes picks it up on the next scheduler tick, usually within a minute.')
     })
   )
   const pause = useAction(api.pause)
@@ -472,30 +727,30 @@ function Detail({ r, call, narrow, onBack, onEdit }) {
     h(
       'div',
       { className: 'rm-detail-bar' },
-      narrow ? h(Button, { 'aria-label': 'Back to reminders', onClick: onBack, size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'arrow-left' })) : null,
+      narrow ? h(Button, { 'aria-label': tr('Back to reminders'), onClick: onBack, size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'arrow-left' })) : null,
       h('span', { className: `rm-pill rm-tone-${status.tone}` }, h('span', { className: `rm-dot rm-tone-${status.tone}` }), status.label),
       h('span', { className: 'rm-spacer' }),
       h(
         Tip,
-        { label: paused ? 'Resume it first' : r.kind === 'watch' ? 'Check the page now' : 'Run once now (on top of the schedule)' },
+        { label: paused ? tr('Resume it first') : r.kind === 'watch' ? tr('Check the page now') : tr('Run once now (on top of the schedule)') },
         h(
           Button,
           { disabled: paused || busy(r) || run.isPending, onClick: () => run.mutate(), size: 'sm', variant: 'secondary' },
-          busy(r) ? h(GlyphSpinner, { ariaLabel: 'running' }) : h(Codicon, { name: 'play', size: '0.8rem' }),
-          busy(r) ? (r.job.running ? 'Running…' : 'Starting…') : r.kind === 'watch' ? 'Check now' : 'Run now'
+          busy(r) ? h(GlyphSpinner, { ariaLabel: tr('running') }) : h(Codicon, { name: 'play', size: '0.8rem' }),
+          busy(r) ? (r.job.running ? tr('Running…') : tr('Starting…')) : r.kind === 'watch' ? tr('Check now') : tr('Run now')
         )
       ),
       h(
         Button,
         { disabled: pause.isPending || resume.isPending || !r.job, onClick: () => (paused ? resume : pause).mutate(), size: 'sm', variant: 'ghost' },
         h(Codicon, { name: paused ? 'debug-start' : 'debug-pause', size: '0.8rem' }),
-        narrow ? null : paused ? 'Resume' : 'Pause'
+        narrow ? null : paused ? tr('Resume') : tr('Pause')
       ),
-      h(Tip, { label: 'Edit' }, h(Button, { 'aria-label': 'Edit reminder', onClick: onEdit, size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'edit', size: '0.85rem' }))),
+      h(Tip, { label: tr('Edit') }, h(Button, { 'aria-label': tr('Edit reminder'), onClick: onEdit, size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'edit', size: '0.85rem' }))),
       h(
         Tip,
-        { label: 'Delete' },
-        h(Button, { 'aria-label': 'Delete reminder', onClick: () => setConfirmDelete(true), size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'trash', size: '0.85rem' }))
+        { label: tr('Delete') },
+        h(Button, { 'aria-label': tr('Delete reminder'), onClick: () => setConfirmDelete(true), size: 'icon-sm', variant: 'ghost' }, h(Codicon, { name: 'trash', size: '0.85rem' }))
       )
     ),
     h(
@@ -508,9 +763,9 @@ function Detail({ r, call, narrow, onBack, onEdit }) {
         h(
           'div',
           { className: 'rm-detail-meta' },
-          h('span', null, r.kind === 'watch' ? `Watch · checks ${r.schedule_label.toLowerCase()}` : `Scheduled · ${r.schedule_label}`),
-          r.job?.enabled && r.job?.next_run_at ? h('span', null, `Next ${until(r.job.next_run_at)}`) : null,
-          r.job?.last_run_at ? h('span', null, `Last ran ${ago(r.job.last_run_at)}`) : null
+          h('span', null, r.kind === 'watch' ? tr('Watch · checks {0}', scheduleLabel(r).toLowerCase()) : tr('Scheduled · {0}', scheduleLabel(r))),
+          r.job?.enabled && r.job?.next_run_at ? h('span', null, tr('Next {0}', until(r.job.next_run_at))) : null,
+          r.job?.last_run_at ? h('span', null, tr('Last ran {0}', ago(r.job.last_run_at))) : null
         ),
         status.tone === 'error' && status.hint ? h('div', { className: 'rm-banner is-error' }, h(Codicon, { name: 'warning', size: '0.8rem' }), String(status.hint).slice(0, 400)) : null,
         h(NotifyChips, { call, r }),
@@ -520,32 +775,36 @@ function Detail({ r, call, narrow, onBack, onEdit }) {
       h(
         'div',
         { className: 'rm-tl-title' },
-        h('h3', null, 'Reports'),
+        h('h3', null, tr('Reports')),
         h(
           'span',
           { className: 'rm-faint' },
           r.counts.runs
-            ? `${r.counts.reports} report${r.counts.reports === 1 ? '' : 's'} · ${r.counts.quiet} quiet ${r.kind === 'watch' ? 'check' : 'run'}${r.counts.quiet === 1 ? '' : 's'}${r.counts.errors ? ` · ${r.counts.errors} failed` : ''}`
+            ? [
+                tr(r.counts.reports === 1 ? '{0} report' : '{0} reports', r.counts.reports),
+                tr(`{0} quiet ${r.kind === 'watch' ? 'check' : 'run'}${r.counts.quiet === 1 ? '' : 's'}`, r.counts.quiet),
+                ...(r.counts.errors ? [tr('{0} failed', r.counts.errors)] : [])
+              ].join(' · ')
             : ''
         )
       ),
       h(Timeline, { r })
     ),
     h(ConfirmDialog, {
-      busyLabel: 'Deleting…',
-      confirmLabel: 'Delete reminder',
-      description: 'Removes its Hermes cron job and every saved report. This cannot be undone.',
+      busyLabel: tr('Deleting…'),
+      confirmLabel: tr('Delete reminder'),
+      description: tr('Removes its Hermes cron job and every saved report. This cannot be undone.'),
       destructive: true,
-      doneLabel: 'Deleted',
+      doneLabel: tr('Deleted'),
       onClose: () => setConfirmDelete(false),
       onConfirm: async () => {
         await api.remove(r.id)
-        host.notify({ kind: 'success', message: `Deleted “${r.name}”` })
+        host.notify({ kind: 'success', message: tr('Deleted “{0}”', r.name) })
         onBack()
         void qc.invalidateQueries({ queryKey: OVERVIEW_KEY })
       },
       open: confirmDelete,
-      title: `Delete “${r.name}”?`
+      title: tr('Delete “{0}”?', r.name)
     })
   )
 }
@@ -581,7 +840,7 @@ function SchedulePicker({ kind, value, onChange }) {
     return h(SegmentedControl, {
       className: 'rm-seg',
       onChange: id => onChange(WATCH_PRESETS.find(p => p.id === id).schedule),
-      options: WATCH_PRESETS.map(p => ({ id: p.id, label: p.label })),
+      options: WATCH_PRESETS.map(p => ({ id: p.id, label: tr(p.label) })),
       value: presetOf(value)
     })
   }
@@ -597,7 +856,7 @@ function SchedulePicker({ kind, value, onChange }) {
   return h(
     'div',
     { className: 'rm-sched' },
-    h(SegmentedControl, { className: 'rm-seg', onChange: setMode, options: SCHED_MODES, value: mode }),
+    h(SegmentedControl, { className: 'rm-seg', onChange: setMode, options: SCHED_MODES.map(m => ({ id: m.id, label: tr(m.label) })), value: mode }),
     h(
       'div',
       { className: 'rm-sched-row' },
@@ -605,9 +864,9 @@ function SchedulePicker({ kind, value, onChange }) {
         ? h(
             Fragment,
             null,
-            h('span', null, 'Every'),
+            h('span', null, tr('Every')),
             h(Input, {
-              'aria-label': `Every N ${mode}`,
+              'aria-label': tr(`Every N ${mode}`),
               className: 'rm-num',
               max: mode === 'hours' ? 168 : 60,
               min: 1,
@@ -615,20 +874,20 @@ function SchedulePicker({ kind, value, onChange }) {
               type: 'number',
               value: value.every ?? 1
             }),
-            h('span', null, mode === 'hours' ? (value.every === 1 ? 'hour' : 'hours') : value.every === 1 ? 'day' : 'days')
+            h('span', null, mode === 'hours' ? (value.every === 1 ? tr('hour') : tr('hours')) : value.every === 1 ? tr('day') : tr('days'))
           )
         : mode === 'cron'
           ? h(
               Fragment,
               null,
-              h(Input, { 'aria-label': 'Cron expression', className: 'rm-cron', onChange: e => onChange({ mode, expr: e.target.value }), placeholder: '0 9 * * 1', value: value.expr ?? '' }),
-              h('span', { className: 'rm-faint' }, 'min hour day month weekday')
+              h(Input, { 'aria-label': tr('Cron expression'), className: 'rm-cron', onChange: e => onChange({ mode, expr: e.target.value }), placeholder: '0 9 * * 1', value: value.expr ?? '' }),
+              h('span', { className: 'rm-faint' }, tr('min hour day month weekday'))
             )
           : h(
               Fragment,
               null,
-              h('span', null, mode === 'daily' ? 'Every day at' : 'Mon–Fri at'),
-              h('input', { 'aria-label': 'Time of day', className: 'rm-time', onChange: e => onChange({ mode, at: e.target.value }), type: 'time', value: value.at ?? '08:30' })
+              h('span', null, mode === 'daily' ? tr('Every day at') : tr('Mon–Fri at')),
+              h('input', { 'aria-label': tr('Time of day'), className: 'rm-time', onChange: e => onChange({ mode, at: e.target.value }), type: 'time', value: value.at ?? '08:30' })
             )
     )
   )
@@ -651,8 +910,8 @@ function SkillChips({ selected, onChange }) {
     { className: 'rm-skills' },
     h(
       Tip,
-      { label: 'Always loaded: your ~/.claude rules and Claude Code memory index' },
-      h('span', { className: 'rm-chip is-locked' }, h(Codicon, { name: 'book', size: '0.7rem' }), 'Your rules')
+      { label: tr('Always loaded: your ~/.claude rules and Claude Code memory index') },
+      h('span', { className: 'rm-chip is-locked' }, h(Codicon, { name: 'book', size: '0.7rem' }), tr('Your rules'))
     ),
     selected.map(s =>
       h(
@@ -660,7 +919,7 @@ function SkillChips({ selected, onChange }) {
         { className: 'rm-chip is-skill', key: s },
         h(Codicon, { name: 'library', size: '0.7rem' }),
         s,
-        h('button', { 'aria-label': `Remove ${s}`, className: 'rm-chip-x', onClick: () => toggle(s), type: 'button' }, h(Codicon, { name: 'close', size: '0.65rem' }))
+        h('button', { 'aria-label': tr('Remove {0}', s), className: 'rm-chip-x', onClick: () => toggle(s), type: 'button' }, h(Codicon, { name: 'close', size: '0.65rem' }))
       )
     ),
     h(
@@ -669,21 +928,21 @@ function SkillChips({ selected, onChange }) {
       h(
         PopoverTrigger,
         { asChild: true },
-        h('button', { className: 'rm-chip is-add', type: 'button' }, h(Codicon, { name: 'add', size: '0.7rem' }), 'Add skill')
+        h('button', { className: 'rm-chip is-add', type: 'button' }, h(Codicon, { name: 'add', size: '0.7rem' }), tr('Add skill'))
       ),
       h(
         PopoverContent,
         { align: 'start', className: 'rm-pop', style: { padding: 0, width: 340 } },
-        h('div', { className: 'rm-pop-head' }, h(SearchField, { onChange: setSearch, placeholder: 'Find a skill…', value: search, variant: 'underline' })),
+        h('div', { className: 'rm-pop-head' }, h(SearchField, { onChange: setSearch, placeholder: tr('Find a skill…'), value: search, variant: 'underline' })),
         h(
           'div',
           { className: 'rm-pop-list' },
           skillsQ.isLoading
-            ? h('div', { className: 'rm-pop-hint' }, h(GlyphSpinner, { ariaLabel: 'loading' }), ' Loading skills…')
+            ? h('div', { className: 'rm-pop-hint' }, h(GlyphSpinner, { ariaLabel: tr('loading') }), tr(' Loading skills…'))
             : skillsQ.error
               ? h('div', { className: 'rm-pop-hint' }, errText(skillsQ.error))
               : list.length === 0
-                ? h('div', { className: 'rm-pop-hint' }, 'No skills match.')
+                ? h('div', { className: 'rm-pop-hint' }, tr('No skills match.'))
                 : list.slice(0, 120).map(s =>
                     h(
                       'button',
@@ -742,9 +1001,9 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
 
   const save = useMutation({
     mutationFn: () => (editing ? api.update(editing.id, { ...form, kind: undefined }) : api.create(form)),
-    onError: err => host.notify({ kind: 'error', title: editing ? 'Could not save' : 'Could not create the reminder', message: errText(err) }),
+    onError: err => host.notify({ kind: 'error', title: editing ? tr('Could not save') : tr('Could not create the reminder'), message: errText(err) }),
     onSuccess: res => {
-      host.notify({ kind: 'success', title: editing ? 'Reminder updated' : 'Reminder created', message: res.name })
+      host.notify({ kind: 'success', title: editing ? tr('Reminder updated') : tr('Reminder created'), message: res.name })
       qc.setQueryData(OVERVIEW_KEY, prev =>
         prev ? { ...prev, reminders: [res, ...prev.reminders.filter(r => r.id !== res.id)] } : prev
       )
@@ -754,10 +1013,10 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
   })
 
   const callNote = !call
-    ? 'Checking Twilio setup…'
+    ? tr('Checking Twilio setup…')
     : call.configured
-      ? 'Places a real phone call through Twilio when a report is written.'
-      : 'Twilio isn’t set up yet, so this runs as a dry run: no call is placed and the report says so.'
+      ? tr('Places a real phone call through Twilio when a report is written.')
+      : tr('Twilio isn’t set up yet, so this runs as a dry run: no call is placed and the report says so.')
 
   return h(
     Dialog,
@@ -768,8 +1027,8 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
       h(
         DialogHeader,
         null,
-        h(DialogTitle, null, editing ? 'Edit reminder' : 'New reminder'),
-        h(DialogDescription, null, editing ? 'Changes apply from the next run.' : 'Each reminder runs as a Hermes cron job in the background, even when this page is closed.')
+        h(DialogTitle, null, editing ? tr('Edit reminder') : tr('New reminder')),
+        h(DialogDescription, null, editing ? tr('Changes apply from the next run.') : tr('Each reminder runs as a Hermes cron job in the background, even when this page is closed.'))
       ),
       h(
         'div',
@@ -778,14 +1037,14 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
           ? null
           : h(
               'div',
-              { className: 'rm-kinds', role: 'radiogroup', 'aria-label': 'Kind of reminder' },
+              { className: 'rm-kinds', role: 'radiogroup', 'aria-label': tr('Kind of reminder') },
               KINDS.map(k =>
                 h(
                   'button',
                   { 'aria-checked': form.kind === k.id, className: `rm-kind-card${form.kind === k.id ? ' is-on' : ''}`, key: k.id, onClick: () => setKind(k.id), role: 'radio', type: 'button' },
                   h('span', { className: `rm-kind rm-kind-${k.id}` }, h(Codicon, { name: k.icon, size: '1.05rem' })),
-                  h('span', { className: 'rm-kind-title' }, k.title),
-                  h('span', { className: 'rm-kind-text' }, k.text)
+                  h('span', { className: 'rm-kind-title' }, tr(k.title)),
+                  h('span', { className: 'rm-kind-text' }, tr(k.text))
                 )
               )
             ),
@@ -796,30 +1055,30 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
               h(
                 'label',
                 { className: 'rm-field' },
-                h('span', { className: 'rm-label' }, 'Page to watch'),
+                h('span', { className: 'rm-label' }, tr('Page to watch')),
                 h(Input, { autoFocus: !editing, inputMode: 'url', onChange: e => set({ url: e.target.value }), placeholder: 'https://www.costco.com/…', type: 'url', value: form.url, 'aria-invalid': form.url && !urlOk ? true : undefined })
               ),
               h(
                 'label',
                 { className: 'rm-field' },
-                h('span', { className: 'rm-label' }, 'Report when…'),
-                h(Input, { onChange: e => set({ condition: e.target.value }), placeholder: 'a deal appears, or the price drops under $40 (blank = any real change)', value: form.condition })
+                h('span', { className: 'rm-label' }, tr('Report when…')),
+                h(Input, { onChange: e => set({ condition: e.target.value }), placeholder: tr('a deal appears, or the price drops under $40 (blank = any real change)'), value: form.condition })
               ),
               h(
                 'label',
                 { className: 'rm-field' },
-                h('span', { className: 'rm-label' }, 'Anything else Hermes should know (optional)'),
-                h(Textarea, { onChange: e => set({ prompt: e.target.value }), placeholder: 'Only care about the 64 GB model. Include the checkout link.', rows: 2, value: form.prompt })
+                h('span', { className: 'rm-label' }, tr('Anything else Hermes should know (optional)')),
+                h(Textarea, { onChange: e => set({ prompt: e.target.value }), placeholder: tr('Only care about the 64 GB model. Include the checkout link.'), rows: 2, value: form.prompt })
               )
             )
           : h(
               'label',
               { className: 'rm-field' },
-              h('span', { className: 'rm-label' }, 'What should Hermes do each time?'),
+              h('span', { className: 'rm-label' }, tr('What should Hermes do each time?')),
               h(Textarea, {
                 autoFocus: !editing,
                 onChange: e => set({ prompt: e.target.value }),
-                placeholder: 'Check arXiv for new agent-tooling papers since the last report and summarize the three most relevant, with links.',
+                placeholder: tr('Check arXiv for new agent-tooling papers since the last report and summarize the three most relevant, with links.'),
                 rows: 4,
                 value: form.prompt
               })
@@ -827,39 +1086,39 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
         h(
           'div',
           { className: 'rm-field' },
-          h('span', { className: 'rm-label' }, isWatch ? 'Check every' : 'Schedule'),
+          h('span', { className: 'rm-label' }, isWatch ? tr('Check every') : tr('Schedule')),
           h(SchedulePicker, { kind: form.kind, onChange: schedule => set({ schedule }), value: form.schedule })
         ),
         h(
           'label',
           { className: 'rm-field' },
-          h('span', { className: 'rm-label' }, 'Name (optional)'),
-          h(Input, { onChange: e => set({ name: e.target.value }), placeholder: isWatch ? 'Costco gift card restock' : 'Agent papers digest', value: form.name })
+          h('span', { className: 'rm-label' }, tr('Name (optional)')),
+          h(Input, { onChange: e => set({ name: e.target.value }), placeholder: isWatch ? tr('Costco gift card restock') : tr('Agent papers digest'), value: form.name })
         ),
-        h('div', { className: 'rm-field' }, h('span', { className: 'rm-label' }, 'Skills'), h(SkillChips, { onChange: skills => set({ skills }), selected: form.skills })),
+        h('div', { className: 'rm-field' }, h('span', { className: 'rm-label' }, tr('Skills')), h(SkillChips, { onChange: skills => set({ skills }), selected: form.skills })),
         h(
           'div',
           { className: 'rm-field' },
-          h('span', { className: 'rm-label' }, 'Notify'),
+          h('span', { className: 'rm-label' }, tr('Notify')),
           h(
             'div',
             { className: 'rm-notify-list' },
-            h(NotifyRow, { checked: true, disabled: true, icon: 'bell', note: 'Every report lands in this timeline.', title: 'Show in Reminders' }),
+            h(NotifyRow, { checked: true, disabled: true, icon: 'bell', note: tr('Every report lands in this timeline.'), title: tr('Show in Reminders') }),
             h(NotifyRow, {
               checked: form.notify.discord,
               disabled: !discord?.configured,
               icon: 'comment-discussion',
-              note: discord?.configured ? 'Posts each report to your Discord home channel.' : 'Discord is not connected to Hermes.',
+              note: discord?.configured ? tr('Posts each report to your Discord home channel.') : tr('Discord is not connected to Hermes.'),
               onChange: v => set({ notify: { ...form.notify, discord: v } }),
-              title: 'Send to Discord'
+              title: tr('Send to Discord')
             }),
             h(NotifyRow, {
               checked: form.notify.call,
-              hint: call && !call.configured && call.missing?.length ? `Missing in ~/hermes-portal/.env: ${call.missing.join(', ')}` : undefined,
+              hint: call && !call.configured && call.missing?.length ? tr('Missing in ~/hermes-portal/.env: {0}', call.missing.join(', ')) : undefined,
               icon: 'call-outgoing',
               note: callNote,
               onChange: v => set({ notify: { ...form.notify, call: v } }),
-              title: 'Call me',
+              title: tr('Call me'),
               warn: call && !call.configured
             })
           )
@@ -868,12 +1127,12 @@ function ReminderDialog({ open, editing, initialKind, discord, onClose, onSaved 
       h(
         DialogFooter,
         null,
-        h(Button, { onClick: onClose, variant: 'ghost' }, 'Cancel'),
+        h(Button, { onClick: onClose, variant: 'ghost' }, tr('Cancel')),
         h(
           Button,
           { disabled: !valid || save.isPending, onClick: () => save.mutate() },
-          save.isPending ? h(GlyphSpinner, { ariaLabel: 'saving' }) : h(Codicon, { name: editing ? 'check' : 'add', size: '0.8rem' }),
-          editing ? 'Save changes' : isWatch ? 'Start watching' : 'Create reminder'
+          save.isPending ? h(GlyphSpinner, { ariaLabel: tr('saving') }) : h(Codicon, { name: editing ? 'check' : 'add', size: '0.8rem' }),
+          editing ? tr('Save changes') : isWatch ? tr('Start watching') : tr('Create reminder')
         )
       )
     )
@@ -887,8 +1146,8 @@ function Welcome({ onNew }) {
     'div',
     { className: 'rm-welcome' },
     h(Codicon, { className: 'rm-welcome-icon', name: 'bell', size: '2rem' }),
-    h('h3', null, 'Hermes keeps an eye on things for you'),
-    h('p', null, 'Two kinds of reminders, both running in the background as Hermes cron jobs:'),
+    h('h3', null, tr('Hermes keeps an eye on things for you')),
+    h('p', null, tr('Two kinds of reminders, both running in the background as Hermes cron jobs:')),
     h(
       'div',
       { className: 'rm-welcome-kinds' },
@@ -897,8 +1156,8 @@ function Welcome({ onNew }) {
           'button',
           { className: 'rm-kind-card', key: k.id, onClick: () => onNew(k.id), type: 'button' },
           h('span', { className: `rm-kind rm-kind-${k.id}` }, h(Codicon, { name: k.icon, size: '1.05rem' })),
-          h('span', { className: 'rm-kind-title' }, k.title),
-          h('span', { className: 'rm-kind-text' }, k.text)
+          h('span', { className: 'rm-kind-title' }, tr(k.title)),
+          h('span', { className: 'rm-kind-text' }, tr(k.text))
         )
       )
     )
@@ -933,7 +1192,7 @@ function RemindersPage() {
         host.notify({
           kind: r.job?.last_status && r.job.last_status !== 'ok' ? 'error' : newReport ? 'success' : 'info',
           title: r.name,
-          message: r.job?.last_status && r.job.last_status !== 'ok' ? 'The run failed — see the timeline.' : newReport ? 'New report' : r.kind === 'watch' ? 'Checked — no change worth reporting' : 'Run finished with nothing to report'
+          message: r.job?.last_status && r.job.last_status !== 'ok' ? tr('The run failed — see the timeline.') : newReport ? tr('New report') : r.kind === 'watch' ? tr('Checked — no change worth reporting') : tr('Run finished with nothing to report')
         })
         void qc.invalidateQueries({ queryKey: timelineKey(r.id) })
       }
@@ -954,12 +1213,12 @@ function RemindersPage() {
 
   let body
   if (overviewQ.isLoading) {
-    body = h('div', { className: 'rm-center' }, h(Loader, { className: 'rm-loader', type: 'lemniscate-bloom' }), h('span', { className: 'rm-faint' }, 'Loading reminders'))
+    body = h('div', { className: 'rm-center' }, h(Loader, { className: 'rm-loader', type: 'lemniscate-bloom' }), h('span', { className: 'rm-faint' }, tr('Loading reminders')))
   } else if (overviewQ.error) {
     body = h(
       'div',
       { className: 'rm-center' },
-      h(ErrorState, { description: errText(overviewQ.error), title: 'The Reminders backend did not answer' }, h(Button, { onClick: () => overviewQ.refetch(), size: 'sm', variant: 'secondary' }, 'Try again'))
+      h(ErrorState, { description: errText(overviewQ.error), title: tr('The Reminders backend did not answer') }, h(Button, { onClick: () => overviewQ.refetch(), size: 'sm', variant: 'secondary' }, tr('Try again')))
     )
   } else {
     const list = h(
@@ -968,17 +1227,17 @@ function RemindersPage() {
       reminders.length
         ? h(
             'div',
-            { role: 'listbox', 'aria-label': 'Reminders' },
+            { role: 'listbox', 'aria-label': tr('Reminders') },
             reminders.map(r => h(ReminderRow, { key: r.id, onSelect: select, r, selected: r.id === selectedId }))
           )
-        : h('div', { className: 'rm-list-empty' }, h('strong', null, 'No reminders yet'), h('span', null, 'Create one and it shows up here with every report it files.')),
-      h('div', { className: 'rm-list-foot' }, h(RulesNote, { rules: data.rules }), data.upkeep?.error ? h('div', { className: 'rm-rules is-error' }, `Upkeep job: ${data.upkeep.error}`) : null),
+        : h('div', { className: 'rm-list-empty' }, h('strong', null, tr('No reminders yet')), h('span', null, tr('Create one and it shows up here with every report it files.'))),
+      h('div', { className: 'rm-list-foot' }, h(RulesNote, { rules: data.rules }), data.upkeep?.error ? h('div', { className: 'rm-rules is-error' }, tr('Upkeep job: {0}', data.upkeep.error)) : null),
       h(OtherJobs, { jobs: data.others })
     )
     const detail = selected
       ? h(Detail, { call: callQ.data, key: selected.id, narrow, onBack: () => setMobileDetail(false), onEdit: () => setDialog({ editing: selected }), r: selected })
       : reminders.length
-        ? h('div', { className: 'rm-detail rm-detail-empty' }, h(Codicon, { name: 'bell', size: '1.6rem' }), h('span', null, 'Select a reminder to see its reports.'))
+        ? h('div', { className: 'rm-detail rm-detail-empty' }, h(Codicon, { name: 'bell', size: '1.6rem' }), h('span', null, tr('Select a reminder to see its reports.')))
         : h(Welcome, { onNew: kind => setDialog({ kind }) })
 
     body = h('div', { className: `rm-split${narrow ? ' is-narrow' : ''}${narrow && (mobileDetail && selected) ? ' show-detail' : ''}${!reminders.length ? ' is-empty' : ''}` }, list, detail)
@@ -995,11 +1254,11 @@ function RemindersPage() {
       h(
         'div',
         { className: 'rm-title' },
-        h('h1', null, 'Reminders'),
-        data ? h('span', { className: 'rm-meta' }, reminders.length ? `${active} active${next ? ` · next ${until(next)}` : ''}` : 'Scheduled reports and page watches') : null
+        h('h1', null, tr('Reminders')),
+        data ? h('span', { className: 'rm-meta' }, reminders.length ? (next ? tr('{0} active · next {1}', active, until(next)) : tr('{0} active', active)) : tr('Scheduled reports and page watches')) : null
       ),
       h('span', { className: 'rm-spacer' }),
-      h(Button, { onClick: () => setDialog({}), size: 'sm' }, h(Codicon, { name: 'add', size: '0.8rem' }), 'New reminder')
+      h(Button, { onClick: () => setDialog({}), size: 'sm' }, h(Codicon, { name: 'add', size: '0.8rem' }), tr('New reminder'))
     ),
     body,
     h(ReminderDialog, {
@@ -1025,7 +1284,7 @@ function StatusPill() {
 
   return h(
     Tip,
-    { label: `${failing} reminder${failing === 1 ? '' : 's'} failing` },
+    { label: failing === 1 ? tr('{0} reminder failing', failing) : tr('{0} reminders failing', failing) },
     h('button', { className: 'rm-statuspill', onClick: () => host.navigate(PATH), type: 'button' }, h(Codicon, { name: 'bell', size: '0.7rem' }), h('span', null, failing))
   )
 }
@@ -1215,6 +1474,9 @@ const CSS = `
 
 // ---------------------------------------------------------------- plugin
 
+const LocalizedRemindersPage = localized(RemindersPage)
+const LocalizedStatusPill = localized(StatusPill)
+
 export default {
   id: 'reminders',
   name: 'Reminders',
@@ -1228,17 +1490,31 @@ export default {
     document.head.appendChild(style)
     ctx.onDispose(() => style.remove())
 
+    ctx.i18n.register({ en: { loc: 'en' }, zh: { loc: 'zh' }, 'zh-hant': { loc: 'zh' } })
+    LOCALE = ctx.i18n.t('loc')
+
     ctx.registerMany([
-      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(RemindersPage) },
-      { id: 'nav', area: SIDEBAR_NAV_AREA, order: 46, data: { codicon: 'bell', label: 'Reminders', path: PATH } },
+      { id: 'page', area: ROUTES_AREA, data: { path: PATH }, render: () => h(LocalizedRemindersPage) },
       // Reminders replaces the built-in "Scheduled jobs" row; its page stays reachable from here.
       { id: 'hide-cron', area: SIDEBAR_NAV_PREFS_AREA, data: { hide: ['cron'] } },
+      { id: 'failing', area: STATUSBAR_AREAS.right, order: 78, render: () => h(LocalizedStatusPill) }
+    ])
+
+    // Plain-string labels are read at registration, so they are re-registered when the app language changes.
+    const registerLabels = () => ctx.registerMany([
+      { id: 'nav', area: SIDEBAR_NAV_AREA, order: 46, data: { codicon: 'bell', label: tr('Reminders'), path: PATH } },
       {
         id: 'open',
         area: PALETTE_AREA,
-        data: { id: 'reminders.open', label: 'Open Reminders', keywords: ['reminders', 'schedule', 'cron', 'watch', 'monitor', 'jobs'], run: () => host.navigate(PATH) }
-      },
-      { id: 'failing', area: STATUSBAR_AREAS.right, order: 78, render: () => h(StatusPill) }
+        data: { id: 'reminders.open', label: tr('Open Reminders'), keywords: ['reminders', 'schedule', 'cron', 'watch', 'monitor', 'jobs'], run: () => host.navigate(PATH) }
+      }
     ])
+
+    let disposeLabels = registerLabels()
+    ctx.i18n.onLocaleChange(() => {
+      LOCALE = ctx.i18n.t('loc')
+      disposeLabels()
+      disposeLabels = registerLabels()
+    })
   }
 }

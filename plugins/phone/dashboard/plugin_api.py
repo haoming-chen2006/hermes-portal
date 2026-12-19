@@ -9,6 +9,10 @@ The Voice page (dashboard/app/, also embedded by the Webapp route #/voice) is a 
   sentence ─────POST /speak─────────▶ Hermes TTS (tools.tts_tool.text_to_speech_tool — the same call
                                        as /api/audio/speak; provider = tts.* config) → audio bytes
 
+Language: the client sends ``lang`` ("en" | "zh") with /transcribe, /turn, /speak and /briefing; when
+it does not, the Hermes app language (``display.language``) decides. Chinese gives Whisper a ``zh``
+hint, speaks with a Chinese Edge voice and asks the agent to answer in Chinese. English is untouched.
+
 POST /ask is the Siri / Shortcuts door: bearer-token only (Hermes' dashboard token-auth seam,
 registered for that one exact path), plain-text in, plain-text reply out, so a Shortcut can be
 "Dictate Text → Get Contents of URL → Speak Text" with no browser at all.
@@ -177,9 +181,11 @@ def _clean_env() -> dict[str, str]:
 
 
 class Run:
-    def __init__(self, text: str, source: str) -> None:
+    def __init__(self, text: str, source: str, prompt_suffix: str = "") -> None:
         self.id = uuid.uuid4().hex[:12]
         self.user_text = text
+        # What the agent gets; history keeps user_text.
+        self.prompt = text + prompt_suffix
         self.source = source
         self.text = ""
         self.tools: list[str] = []
@@ -286,7 +292,7 @@ def _drive(run: Run) -> None:
                 errors="replace",
             )
             assert run.proc.stdin and run.proc.stdout
-            run.proc.stdin.write(run.user_text)
+            run.proc.stdin.write(run.prompt)
             run.proc.stdin.close()
             deadline = time.monotonic() + TURN_BUDGET
             for line in run.proc.stdout:
@@ -338,7 +344,7 @@ def _stop(run: Run) -> None:
             run.proc.kill()
 
 
-def _start_turn(text: str, source: str) -> Run:
+def _start_turn(text: str, source: str, lang: Any = None) -> Run:
     """Start a turn; a turn still running is interrupted first (talking over it = barge-in)."""
     global _active_run
     text = text.strip()
@@ -351,7 +357,7 @@ def _start_turn(text: str, source: str) -> Run:
         _stop(previous)
         with previous.cond:
             previous.cond.wait_for(lambda: previous.done, timeout=10)
-    run = Run(text, source)
+    run = Run(text, source, _reply_language_line(lang))
     with _lock:
         _runs[run.id] = run
         _active_run = run.id
@@ -383,6 +389,38 @@ def _hermes_config() -> dict[str, Any]:
         return {}
 
 
+# ---------------------------------------------------------------- language
+
+
+def _norm_lang(value: Any) -> str:
+    """Any Chinese tag (zh, zh-CN, zh-hant…) -> "zh", any other tag -> "en", none -> ""."""
+    tag = str(value or "").strip().lower()
+    if not tag:
+        return ""
+    return "zh" if tag.startswith("zh") else "en"
+
+
+def _app_language() -> str:
+    """The Hermes app language (``display.language`` in config.yaml) as "zh" or "en"."""
+    display = _hermes_config().get("display")
+    return (
+        _norm_lang(display.get("language") if isinstance(display, dict) else "") or "en"
+    )
+
+
+def _lang(value: Any = None) -> str:
+    """The language of one request: what the client sent, else the app language."""
+    return _norm_lang(value) or _app_language()
+
+
+def _reply_language_line(lang: Any = None) -> str:
+    """'' for English; an instruction line when the language is Chinese. ``lang`` is the voice
+    client's own choice; without one (Siri, an older client) ``display.language`` decides."""
+    if _lang(lang) != "zh":
+        return ""
+    return "\n\nWrite your reply in Simplified Chinese (简体中文)."
+
+
 STT_MODEL = "whisper-1"
 # Proper nouns Whisper-family models otherwise mangle in Haoming's requests.
 STT_VOCAB = (
@@ -391,7 +429,43 @@ STT_VOCAB = (
 )
 
 
+# Chinese: the ``zh`` hint stops short clips being heard as Japanese/Cantonese, and a prompt written
+# in Simplified Chinese keeps whisper-1 from answering in Traditional characters.
+STT_PROMPT_ZH = (
+    "以下是普通话的句子，使用简体中文，可能夹杂英文名称："
+    + STT_VOCAB.replace(", ", "、").rstrip(".")
+    + "。"
+)
+
 _VOCAB_WORDS = set(re.findall(r"[a-z0-9]+", STT_VOCAB.lower()))
+_CJK_RE = re.compile(r"[\u3400-\u9fff]")
+_PUNCT_RE = re.compile(r"[\W_]+")
+_PROMPT_ZH_FLAT = _PUNCT_RE.sub("", STT_PROMPT_ZH).lower()
+# What whisper-1 writes for silence when told the audio is Chinese (Simplified and Traditional).
+_ZH_HALLUCINATIONS = {
+    "谢谢观看",
+    "謝謝觀看",
+    "谢谢收看",
+    "謝謝收看",
+    "谢谢大家",
+    "謝謝大家",
+    "感谢观看",
+    "感謝觀看",
+    "多谢观看",
+    "多謝觀看",
+}
+_ZH_HALLUCINATION_MARKS = (
+    "amaraorg",
+    "明镜与点点",
+    "明鏡與點點",
+    "字幕by",
+    "字幕志愿者",
+    "字幕志願者",
+    "独播剧场",
+    "獨播劇場",
+    "点赞订阅",
+    "點贊訂閱",
+)
 
 
 def _echoes_vocab(text: str) -> bool:
@@ -400,13 +474,25 @@ def _echoes_vocab(text: str) -> bool:
     return len(words) >= 3 and sum(w in _VOCAB_WORDS for w in words) / len(words) > 0.6
 
 
-def _transcribe(path: str) -> dict[str, Any]:
+def _zh_noise(text: str) -> bool:
+    """A Chinese-mode transcript that is the prompt echoed back or a known silence hallucination."""
+    flat = _PUNCT_RE.sub("", text).lower()
+    if not flat:
+        return False
+    if _CJK_RE.search(flat) and len(flat) >= 4 and flat in _PROMPT_ZH_FLAT:
+        return True
+    return flat in _ZH_HALLUCINATIONS or any(m in flat for m in _ZH_HALLUCINATION_MARKS)
+
+
+def _transcribe(path: str, lang: str = "en") -> dict[str, Any]:
     """Fast path: OpenAI whisper-1 through Hermes' own OpenAI STT backend (~1-2 s vs ~3 s for local
     whisper base, more accurate on noisy phone audio, $0.006/min). NOT gpt-4o(-mini)-transcribe: in
     testing those sometimes *answer* a spoken request ("tell me a story…" came back as a story) —
     fatal when every utterance is a request. Any failure falls back to the provider configured in
     Hermes (stt.* — local whisper here) via the same call /api/audio/transcribe uses.
-    ``data/state.json`` ``"stt": "hermes"`` turns the fast path off."""
+    ``data/state.json`` ``"stt": "hermes"`` turns the fast path off.
+    ``lang="zh"`` adds the Whisper language hint and the Chinese prompt; English sends neither (the
+    fallback provider keeps its own ``stt.language`` setting either way)."""
     from tools.voice_mode import (
         is_voice_stop_phrase,
         is_whisper_hallucination,
@@ -417,11 +503,21 @@ def _transcribe(path: str) -> dict[str, Any]:
         try:
             from tools.transcription_cloud import _transcribe_openai
 
-            result = _transcribe_openai(path, STT_MODEL, prompt=STT_VOCAB)
+            if lang == "zh":
+                result = _transcribe_openai(
+                    path, STT_MODEL, prompt=STT_PROMPT_ZH, language="zh"
+                )
+            else:
+                result = _transcribe_openai(path, STT_MODEL, prompt=STT_VOCAB)
             if result.get("success"):
                 text = str(result.get("transcript") or "")
-                if _echoes_vocab(text) or (
-                    is_whisper_hallucination(text) and not is_voice_stop_phrase(text)
+                if (
+                    _echoes_vocab(text)
+                    or (lang == "zh" and _zh_noise(text))
+                    or (
+                        is_whisper_hallucination(text)
+                        and not is_voice_stop_phrase(text)
+                    )
                 ):
                     return {"success": True, "transcript": "", "provider": "openai"}
                 return {**result, "provider": f"openai:{STT_MODEL}"}
@@ -442,17 +538,54 @@ _SPEECH_CLEAN = [
 ]
 
 
-def speakable(text: str) -> str:
+def speakable(text: str, lang: str = "en") -> str:
     for pattern, repl in _SPEECH_CLEAN:
+        if lang == "zh" and repl == "a link":
+            repl = "链接"
         text = pattern.sub(repl, text)
     return re.sub(r"\s+", " ", text).strip()
 
 
-def _synthesize(text: str) -> tuple[bytes, str, str]:
+# Edge's English voices cannot pronounce Chinese at all; this one reads Chinese and the English
+# names mixed into it. ``data/state.json`` ``"tts_voice_zh"`` picks another Edge zh-CN voice.
+TTS_VOICE_ZH = "zh-CN-XiaoxiaoNeural"
+
+
+def _synthesize_zh_edge(text: str, out: str) -> str | None:
+    """Speak ``text`` with the Chinese Edge voice into ``out``; the provider name, or None when
+    Hermes' TTS provider is not Edge (OpenAI, ElevenLabs… voices are multilingual: leave them be).
+    text_to_speech_tool has no per-call voice for Edge, so this runs the same generator it runs,
+    with ``tts.edge.voice`` swapped on a copy of the config."""
+    from tools.tts_tool import _get_provider, _load_tts_config, _run_edge_tts
+
+    cfg = _load_tts_config()
+    if _get_provider(cfg) != "edge":
+        return None
+    try:
+        from tools.tts_text_normalize import prepare_spoken_text
+
+        text = prepare_spoken_text(text, max_chars=None) or text
+    except Exception:  # noqa: BLE001 — the tool itself falls back to the raw text here
+        text = text.strip()
+    voice = str(_state().get("tts_voice_zh") or TTS_VOICE_ZH)
+    edge = {**(cfg.get("edge") or {}), "voice": voice}
+    _run_edge_tts(text, out, {**cfg, "edge": edge})
+    return f"edge:{voice}" if os.path.getsize(out) else None
+
+
+def _synthesize(text: str, lang: str = "en") -> tuple[bytes, str, str]:
     from tools.tts_tool import text_to_speech_tool
 
     with tempfile.TemporaryDirectory(prefix="hermes-phone-tts-") as tmp:
         out = os.path.join(tmp, "speech.mp3")
+        if lang == "zh":
+            try:
+                provider = _synthesize_zh_edge(text, out)
+            except Exception as exc:  # noqa: BLE001 — fall back to the configured voice
+                log.info("phone: Chinese Edge voice failed, using the default: %s", exc)
+                provider = None
+            if provider:
+                return Path(out).read_bytes(), "audio/mpeg", provider
         raw = text_to_speech_tool(text, output_path=out)
         result = json.loads(raw) if isinstance(raw, str) else raw
         if not result.get("success"):
@@ -579,9 +712,44 @@ def _projects_card(data: Any) -> dict[str, Any]:
     }
 
 
-def _briefing_speech(
+def _briefing_speech_zh(
     email: dict[str, Any], schedule: dict[str, Any], projects: dict[str, Any]
 ) -> str:
+    parts = []
+    if email.get("ok"):
+        counts = email.get("counts") or {}
+        urgent, reply = counts.get("urgent", 0), counts.get("needs_reply", 0)
+        parts.append(
+            f"邮件：{urgent} 封紧急，{reply} 封待回复。{email.get('summary', '')}"
+        )
+    if schedule.get("ok") and schedule.get("next"):
+        first = schedule["next"][0]
+        parts.append(f"下一个定时任务：{first['name']}，时间 {first['next'][-5:]}。")
+        if schedule.get("errors"):
+            parts.append(f"有 {schedule['errors']} 个定时任务运行失败。")
+    if projects.get("ok") and projects.get("items"):
+        busy = [p for p in projects["items"] if p.get("open")]
+        if busy:
+            parts.append(
+                "还有未完成任务的项目："
+                + "、".join(f"{p['name']}（{p['open']} 个）" for p in busy[:3])
+                + "。"
+            )
+        else:
+            parts.append(
+                f"项目里没有未完成的任务；最近的项目是 {projects['items'][0]['name']}。"
+            )
+    return " ".join(speakable(p, "zh") for p in parts if p)
+
+
+def _briefing_speech(
+    email: dict[str, Any],
+    schedule: dict[str, Any],
+    projects: dict[str, Any],
+    lang: str = "en",
+) -> str:
+    if lang == "zh":
+        return _briefing_speech_zh(email, schedule, projects)
     parts = []
     if email.get("ok"):
         counts = email.get("counts") or {}
@@ -685,15 +853,18 @@ _register_siri_door()
 class TranscribeBody(BaseModel):
     data_url: str
     mime_type: str | None = None
+    lang: str | None = None
 
 
 class TurnBody(BaseModel):
     text: str
     source: str = "voice"
+    lang: str | None = None
 
 
 class SpeakBody(BaseModel):
     text: str
+    lang: str | None = None
 
 
 class ProfileBody(BaseModel):
@@ -725,6 +896,7 @@ def status() -> dict[str, Any]:
         "tts": {"provider": tts.get("provider") or "edge"},
         "wake_word": bool(wake.get("enabled")),
         "host": os.uname().nodename,
+        "language": _app_language(),
     }
 
 
@@ -757,7 +929,7 @@ def transcribe(body: TranscribeBody) -> dict[str, Any]:
         tmp.write(audio)
         path = tmp.name
     try:
-        result = _transcribe(path)
+        result = _transcribe(path, _lang(body.lang))
     finally:
         Path(path).unlink(missing_ok=True)
     ms = int((time.time() - started) * 1000)
@@ -776,7 +948,9 @@ def transcribe(body: TranscribeBody) -> dict[str, Any]:
 @router.post("/turn")
 def turn(body: TurnBody) -> dict[str, Any]:
     run = _start_turn(
-        body.text, body.source if body.source in ("voice", "typed") else "voice"
+        body.text,
+        body.source if body.source in ("voice", "typed") else "voice",
+        body.lang,
     )
     return {"run_id": run.id}
 
@@ -805,11 +979,12 @@ def run_stop(run_id: str) -> dict[str, Any]:
 
 @router.post("/speak")
 def speak(body: SpeakBody) -> Response:
-    text = speakable(body.text or "")[:MAX_SPEAK_CHARS]
+    lang = _lang(body.lang)
+    text = speakable(body.text or "", lang)[:MAX_SPEAK_CHARS]
     if not text:
         raise HTTPException(status_code=400, detail="Nothing to say")
     started = time.time()
-    data, mime, provider = _synthesize(text)
+    data, mime, provider = _synthesize(text, lang)
     return Response(
         content=data,
         media_type=mime,
@@ -882,7 +1057,7 @@ def set_profile(body: ProfileBody) -> dict[str, Any]:
 
 
 @router.get("/briefing")
-def briefing() -> dict[str, Any]:
+def briefing(lang: str = "") -> dict[str, Any]:
     with ThreadPoolExecutor(max_workers=3) as pool:
         email_f, sched_f, proj_f = (
             pool.submit(_hub, cmd) for cmd in ("email", "schedule", "projects")
@@ -896,7 +1071,7 @@ def briefing() -> dict[str, Any]:
         "email": email,
         "schedule": schedule,
         "projects": projects,
-        "speech": _briefing_speech(email, schedule, projects),
+        "speech": _briefing_speech(email, schedule, projects, _lang(lang)),
     }
 
 
@@ -917,28 +1092,40 @@ def siri_rotate() -> dict[str, Any]:
 
 @router.post("/ask")
 async def ask(request: Request) -> PlainTextResponse:
-    """Siri / Shortcuts: bearer token, body = JSON {"text": ...} or plain text; reply = plain text."""
+    """Siri / Shortcuts: bearer token, body = JSON {"text": ...} or plain text; reply = plain text.
+    The JSON may carry "lang" ("en" | "zh"); without it the Hermes app language decides."""
     principal = getattr(request.state, "token_principal", None)
     if principal is None or getattr(principal, "provider", "") != "phone-siri":
         raise HTTPException(status_code=401, detail="Phone token required")
     raw = (await request.body()).decode("utf-8", "replace").strip()
     text = raw
+    asked_lang = None
     if raw.startswith("{"):
         try:
-            text = str(json.loads(raw).get("text") or "")
+            payload = json.loads(raw)
+            text = str(payload.get("text") or "")
+            asked_lang = payload.get("lang")
         except (ValueError, AttributeError):
             text = raw
+    lang = _lang(asked_lang)
     import anyio
 
     def _wait() -> str:
-        run = _start_turn(text, "siri")
+        run = _start_turn(text, "siri", lang)
         with run.cond:
             run.cond.wait_for(lambda: run.done, timeout=ASK_WAIT)
+        zh = lang == "zh"
         if not run.done:
-            return "I'm still working on that. The answer will be on your Voice page."
+            return (
+                "我还在处理，答案稍后会显示在语音页面上。"
+                if zh
+                else "I'm still working on that. The answer will be on your Voice page."
+            )
         if run.error and not run.text.strip():
-            return "Sorry, that failed: " + speakable(run.error)[:200]
-        return speakable(run.text) or "Done."
+            return ("抱歉，出错了：" if zh else "Sorry, that failed: ") + speakable(
+                run.error, lang
+            )[:200]
+        return speakable(run.text, lang) or ("好了。" if zh else "Done.")
 
     reply = await anyio.to_thread.run_sync(_wait)
     return PlainTextResponse(reply)

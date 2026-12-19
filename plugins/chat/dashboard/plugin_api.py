@@ -423,11 +423,29 @@ def _router_error(status: int, body: str) -> str:
     return f"Model router error ({status}): {text[:400]}"
 
 
+def _reply_language_line() -> str:
+    """'' for English; an instruction line when display.language is Chinese."""
+    try:
+        import hermes_yaml as yaml
+    except ImportError:
+        return ""
+    home = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
+    try:
+        config = yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return ""
+    display = config.get("display") if isinstance(config, dict) else None
+    language = str(display.get("language") or "") if isinstance(display, dict) else ""
+    if not language.strip().lower().startswith(("zh", "chinese")):
+        return ""
+    return "\n\nWrite the title in Simplified Chinese (简体中文)."
+
+
 def _make_title(conv_id: str, messages: list[dict[str, str]], answer: str) -> None:
     question = next((m["content"] for m in messages if m["role"] == "user"), "")
     prompt = (
         "Write a short title (3-6 words, no quotes, no trailing period) for a chat that starts like this.\n\n"
-        f"User: {question[:1500]}\n\nAssistant: {answer[:1500]}"
+        f"User: {question[:1500]}\n\nAssistant: {answer[:1500]}{_reply_language_line()}"
     )
     for model in TITLE_MODELS:
         try:

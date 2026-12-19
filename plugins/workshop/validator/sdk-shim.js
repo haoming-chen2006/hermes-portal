@@ -193,6 +193,8 @@
     coarseElapsed: v => String(v ?? ''),
     isSubmitEnter: e => e && e.key === 'Enter' && !e.shiftKey,
     useI18n: () => ({ t: k => k, locale: 'en' }),
+    usePluginI18n: () => k => k,
+    translateNow: k => k,
     useTheme: () => ({ theme: { name: 'default' }, setTheme: () => {} }),
     icons: new Proxy({}, { get: () => () => h('span', null, '◆') }),
     Contribute: props => props.children ?? null,
@@ -216,6 +218,21 @@
 
   window.__WS_MAKE_CTX__ = (pluginId, contributions) => {
     const disposers = []
+    // ctx.i18n like the real one, pinned to the smoke locale ('en'): dot-path keys against the
+    // plugin's own bundles, falling back to the key.
+    const bundles = {}
+    const i18n = {
+      register: b => {
+        for (const [locale, messages] of Object.entries(b || {})) bundles[locale] = { ...bundles[locale], ...messages }
+        return () => {}
+      },
+      t: (key, ...args) => {
+        const hit = String(key).split('.').reduce((node, part) => (node && typeof node === 'object' ? node[part] : undefined), bundles.en)
+        return typeof hit === 'function' ? String(hit(...args)) : typeof hit === 'string' ? hit : String(key)
+      },
+      onLocaleChange: () => () => {},
+      registerAppLocale: () => () => {}
+    }
     const ns = id => `${pluginId}:${id}`
     const register = c => {
       const entry = { ...c, id: ns(c.id) }
@@ -275,7 +292,7 @@
       files: new Proxy({}, { get: () => async () => ({ ok: false, error: 'not available in smoke test' }) }),
       runAction: async () => ({ ok: true }),
       listActions: () => [],
-      i18n: { register: () => {}, t: k => k, registerAppLocale: () => () => {} },
+      i18n,
       _dispose: () => disposers.forEach(d => d())
     }
   }

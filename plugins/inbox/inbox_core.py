@@ -219,6 +219,30 @@ def thread_view(thread_id: str, *, per_message_limit: int | None = None) -> dict
     }
 
 
+def _reply_language_line() -> str:
+    """'' for English; an instruction line when display.language is Chinese.
+
+    Meant for the collect printout the triage agent reads (the cron job's own prompt is fixed at creation).
+    """
+    try:
+        import hermes_yaml as yaml
+    except ImportError:
+        return ""
+    try:
+        config = yaml.safe_load((HERMES_HOME / "config.yaml").read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, yaml.YAMLError):
+        return ""
+    display = config.get("display") if isinstance(config, dict) else None
+    language = str(display.get("language") or "") if isinstance(display, dict) else ""
+    if not language.strip().lower().startswith(("zh", "chinese")):
+        return ""
+    return (
+        "\n\nLanguage: write the digest `summary` and every `reason` and `action` in Simplified Chinese "
+        "(简体中文). Keep `label` values, ids and `voice_notes` in English, and write each reply `draft` in "
+        "the language of its email thread."
+    )
+
+
 def collect(query: str = DEFAULT_QUERY, max_threads: int = MAX_THREADS) -> dict[str, Any]:
     """Fetch one compact record per inbox thread in the window; write batch.json."""
     svc = gmail()
